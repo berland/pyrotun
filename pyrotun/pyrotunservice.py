@@ -31,6 +31,7 @@ import pyrotun.dataspike_remover
 # import pyrotun.discord
 # import pyrotun.disruptive
 import pyrotun.exercise_analyzer
+import pyrotun.exercise_archive
 import pyrotun.exercise_uploader
 import pyrotun.floors
 import pyrotun.hasslink
@@ -342,6 +343,11 @@ def setup_crontabs(pers):
     async def polar_dump_now():
         logger.info(" ** Polar dumper")
         pyrotun.polar_dump.main()
+
+    @aiocron.crontab(EVERY_DAY)
+    async def archive_old_exercises():
+        logger.info(" ** Archiving old exercises")
+        await asyncio.to_thread(pyrotun.exercise_archive.archive_old)
 
     @aiocron.crontab(EVERY_3_HOUR)
     async def get_polar_nightly():

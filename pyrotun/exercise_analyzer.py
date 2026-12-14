@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 import datetime
-import glob
+import io
 import sqlite3
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from geopy import distance
 
 import pyrotun
 import pyrotun.persist
+from pyrotun import exercise_archive
 
 dotenv.load_dotenv()
 
@@ -580,19 +581,32 @@ async def analyze_lordag(directory: Path) -> pd.DataFrame:
 
 
 async def describe():
-    dirs = sorted(glob.glob(str(EXERCISE_DIR / "202*")))
-    for _dir in dirs:
-        desc = await make_description_from_tcx(Path(_dir))
+    async def _print_desc(directory: Path):
+        desc = await make_description_from_tcx(directory)
         if desc:
             print(
-                f"{desc.get('name')}:    {Path(_dir).name}\n\t{desc.get('description')}"
+                f"{desc.get('name')}:    {directory.name}\n\t{desc.get('description')}"
             )
+
+    for month_file in exercise_archive.archive_files(EXERCISE_DIR):
+        month = month_file.name.removesuffix(".tar.gz")
+        with exercise_archive.extracted_month(month, EXERCISE_DIR) as tmp:
+            for directory in sorted(tmp.glob("20[23]*")):
+                await _print_desc(directory)
+    for directory in exercise_archive.live_exercises(EXERCISE_DIR):
+        await _print_desc(directory)
 
 
 async def analyze_all():
     dfs = []
-    dirs = sorted(glob.glob(str(EXERCISE_DIR / "202*")))
-    for _dir in dirs:
+    # Archived exercises were analyzed while live; only their cached results are
+    # used, since the archive is read-only.
+    for name, content in exercise_archive.iter_archived_files(
+        "analyzed.pkl", EXERCISE_DIR
+    ):
+        await asyncio.sleep(0)
+        dfs.append(pd.read_pickle(io.BytesIO(content)))
+    for _dir in map(str, exercise_archive.live_exercises(EXERCISE_DIR)):
         print(_dir)
         cache_file = Path(_dir) / "analyzed.pkl"
         await asyncio.sleep(0)
@@ -808,6 +822,8 @@ async def main(pers=None, dryrun=False):
         logger.info(f"Detected filesystem change: {changes}")
         dirnames = set()
         for change in changes:
+            if exercise_archive.is_archive_path(change[1], EXERCISE_DIR):
+                continue
             if Path(change[1]).name.endswith(".csv"):
                 continue
             if Path(change[1]).name.endswith(".db"):

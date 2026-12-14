@@ -18,7 +18,7 @@ from geopy import distance
 
 import pyrotun
 import pyrotun.persist
-from pyrotun import exercise_analyzer
+from pyrotun import exercise_analyzer, exercise_archive
 
 dotenv.load_dotenv()
 
@@ -369,6 +369,8 @@ async def main(pers=None, dryrun=False):
         logger.info(f"Detected filesystem change: {changes}")
         dirnames = set()
         for change in changes:
+            if exercise_archive.is_archive_path(change[1], EXERCISE_DIR):
+                continue
             if Path(change[1]).name in (DONE_FILE, LINKED_FILE):
                 continue
             if Path(change[1]).name == "analyzed.pkl":
