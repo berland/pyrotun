@@ -28,6 +28,7 @@ dependencies = [
     "holidays",
     "isodate",
     "lxml",
+    "mashumaro",
     "metpy",
     "networkx",
     "numpy",
@@ -45,6 +46,7 @@ dependencies = [
     "scikit-learn",
     "skodaconnect",
     "smappy",
+    "statsmodels",
     "uvicorn",
     "watchfiles",
 ]
