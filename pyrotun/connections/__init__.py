@@ -9,4 +9,5 @@ from . import (  # noqa
     solis,
     tibber,
     yr,
+    zaptec,
 )

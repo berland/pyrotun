@@ -45,6 +45,7 @@ import pyrotun.pollskoda
 import pyrotun.pollsmappee
 import pyrotun.pollsolis
 import pyrotun.polltibber
+import pyrotun.pollzaptec
 import pyrotun.poweranalysis
 import pyrotun.powercontroller
 import pyrotun.powermodels
@@ -243,6 +244,12 @@ def setup_crontabs(pers):
         await asyncio.sleep(2)
         logger.info(" ** Pollsolis")
         await pyrotun.pollsolis.post_solisdata_to_openhab(pers)
+
+    @aiocron.crontab(EVERY_MINUTE)
+    async def pollzaptec():
+        await asyncio.sleep(4)
+        logger.info(" ** Pollzaptec")
+        await pyrotun.pollzaptec.post_zaptecdata_to_openhab(pers)
 
     # @aiocron.crontab(EVERY_5_MINUTE)
     async def pollsmappe():
