@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import json
 import os
 
 import dotenv
@@ -41,10 +42,10 @@ async def amain(pers=None, debug=False):
             if "identity.vwgroup.io/signin" in str(err):
                 logger.error(f"Skoda redirecting to signin webpage, sigh, {err}")
                 return
-            if "orjson.JSONDecodeError: unexcpected character: line 1 column 1" in str(
-                err
-            ):
-                logger.error("Tired of all skoda exceptions..")
+            if isinstance(err, json.JSONDecodeError):
+                # orjson.JSONDecodeError subclasses this. Skoda answered the
+                # login with something that was not JSON (typically HTML).
+                logger.error("Skoda login gave a non-JSON response, ignoring")
                 return
             if "ClientConnectorDNSError" in str(err):
                 logger.error("Temporary DNS problems, lets just ignore")
