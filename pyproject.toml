@@ -44,6 +44,7 @@ dependencies = [
     "pyyaml",
     "requests",
     "scikit-learn",
+    "seaborn",
     "skodaconnect",
     "smappy",
     "statsmodels",
