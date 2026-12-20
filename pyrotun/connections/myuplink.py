@@ -18,6 +18,10 @@ logger.setLevel(logging.DEBUG)
 SERVER = "api.myuplink.com"
 BASE_URL = f"https://{SERVER}/"
 CONFIG_FILE = "myuplink_openhab.yml"
+SCOPE = "READSYSTEM WRITESYSTEM"
+
+# "Setpoint" on the water heater. Values are in degrees Celsius.
+WATER_TARGET_PARAMETER_ID = "527"
 
 
 class MyuplinkConnection:
@@ -30,7 +34,7 @@ class MyuplinkConnection:
 
         self.config: Optional[Dict[str, str]] = None  # Defines link to OpenHAB
         self.vvb_device_id = None
-        self.parameterids: Optional[Dict[str, str]]
+        self.parameterids: Optional[Dict[str, str]] = None
 
     async def ainit(self, websession=None):
         if websession is not None:
@@ -77,6 +81,7 @@ class MyuplinkConnection:
             "client_id": os.getenv("MYUPLINK_CLIENT_ID"),
             "client_secret": os.getenv("MYUPLINK_CLIENT_SECRET"),
             "grant_type": "client_credentials",
+            "scope": SCOPE,
         }
         assert self.websession is not None
         async with self.websession.post(
@@ -110,24 +115,72 @@ class MyuplinkConnection:
             text_response = await resp.text()
             return text_response
 
-    async def patch(self, endpoint: str, data: dict):
+    async def patch(self, endpoint: str, data: dict) -> bool:
+        """PATCH parameter values, returns True if all were modified.
+
+        myUplink answers 200 or 207 with a per-parameter status."""
         assert self.websession is not None
         assert self.access_token is not None
+        payload = {str(key): str(value) for key, value in data.items()}
         async with self.websession.patch(
             BASE_URL + endpoint,
             headers={
                 "Authorization": f"Bearer {self.access_token}",
                 "Content-Type": "application/json",
             },
-            data=json.dumps(data),
+            data=json.dumps(payload),
         ) as resp:
-            if resp.status != 200:
-                text_response = await resp.text()
-                print(text_response)
+            text_response = await resp.text()
+            if resp.status not in (200, 207):
+                logger.error("myuplink PATCH failed: %s %s", resp.status, text_response)
+                return False
+            try:
+                results = json.loads(text_response)
+            except json.JSONDecodeError:
+                logger.error("Unparsable myuplink PATCH response: %s", text_response)
+                return False
+            ok = True
+            for result in results if isinstance(results, list) else []:
+                if result.get("status") != "modified":
+                    ok = False
+                    logger.error("myuplink did not modify parameter: %s", result)
+            return ok
 
-    async def send_to_myuplink(self, parametername, value):
+    async def send_to_myuplink(self, parametername, value) -> bool:
         assert self.parameterids is not None
-        await self.patch(
+        return await self.patch(
             f"v2/devices/{self.vvb_device_id}/points",
             data={self.parameterids[parametername]: value},
+        )
+
+    async def set_water_target(self, celsius: float, dryrun: bool = False) -> bool:
+        """Set the water heater target temperature in degrees Celsius."""
+        result = await self.get(
+            f"v2/devices/{self.vvb_device_id}/points"
+            f"?parameters={WATER_TARGET_PARAMETER_ID}"
+        )
+        if result is None:
+            logger.error("Could not read water target point")
+            return False
+        points = json.loads(result)
+        if not points or not points[0].get("writable"):
+            logger.error("Water target point is not writable")
+            return False
+        point = points[0]
+        scale = float(point.get("scaleValue") or 1.0)
+        # min/max/step are given in raw units, values in scaled units
+        low = point["minValue"] * scale if point.get("minValue") is not None else None
+        high = point["maxValue"] * scale if point.get("maxValue") is not None else None
+        if (low is not None and celsius < low) or (high is not None and celsius > high):
+            logger.error(
+                "Target %s is outside the allowed range %s-%s", celsius, low, high
+            )
+            return False
+        if dryrun:
+            logger.info("Would have set water target to %s", celsius)
+            return True
+        logger.info("Setting water target from %s to %s", point["value"], celsius)
+        return await self.patch(
+            f"v2/devices/{self.vvb_device_id}/points",
+            data={WATER_TARGET_PARAMETER_ID: celsius},
         )
