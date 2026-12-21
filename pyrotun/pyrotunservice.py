@@ -9,6 +9,7 @@ from asyncio at regular intervals (similar to crontab)
 import asyncio
 import datetime
 import json
+import math
 import os
 import traceback
 from pathlib import Path
@@ -287,7 +288,8 @@ def setup_crontabs(pers):
     @aiocron.crontab(EVERY_MINUTE)
     async def update_thishour_powerestimate():
         estimate = await pyrotun.powercontroller.estimate_currenthourusage(pers)
-        await pers.openhab.set_item("EstimatedKWh_thishour", estimate)
+        if not math.isnan(estimate):
+            await pers.openhab.set_item("EstimatedKWh_thishour", estimate)
 
     #    @aiocron.crontab(EVERY_MINUTE)
     #    async def turn_off_if_overshooting_powerusage():

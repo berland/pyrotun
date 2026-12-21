@@ -332,9 +332,9 @@ RECENT_POWER_WINDOW_MINUTES = 5
 RECENT_POWER_HALFLIFE_MINUTES = 1
 
 
-async def estimate_currenthourusage(pers) -> int:
+async def estimate_currenthourusage(pers) -> float:
     """Estimates what the hour usage in Wh will be for the current hour (at end
-    of the hour)"""
+    of the hour). Returns nan if there is no data."""
     # NB: This does not use the cumulative estimate, which would
     # be smart in case of hiatuses in the live data!
     lasthour: datetime.datetime = datetime.datetime.utcnow().replace(
