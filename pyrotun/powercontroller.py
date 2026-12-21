@@ -563,8 +563,13 @@ async def amain(
     else:
         logger.info(f"Testkjøring for å holde oss under {upperlimit}W nå")
 
-    est: int = await estimate_currenthourusage(pers)
+    est: float = await estimate_currenthourusage(pers)
     logger.info(f"Estimated power usage for current hour is: {est} Wh")
+    if np.isnan(est):
+        logger.warning("No estimate for current hour usage, doing nothing")
+        if close_pers:
+            await pers.aclose()
+        return
     if socket.gethostname() == "elvcat":
         await pers.openhab.set_item("EstimatedWh_thishour", est)
         return
