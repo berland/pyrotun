@@ -328,6 +328,10 @@ async def turn(pers, action: str, device: Dict[str, Any], dryrun=False) -> None:
             await pers.openhab.set_item(device["switch_item"], action, log=True)
 
 
+RECENT_POWER_WINDOW_MINUTES = 5
+RECENT_POWER_HALFLIFE_MINUTES = 1
+
+
 async def estimate_currenthourusage(pers) -> int:
     """Estimates what the hour usage in Wh will be for the current hour (at end
     of the hour)"""
@@ -336,8 +340,8 @@ async def estimate_currenthourusage(pers) -> int:
     lasthour: datetime.datetime = datetime.datetime.utcnow().replace(
         second=0, minute=0, microsecond=0
     )
-    lastminute: datetime.datetime = datetime.datetime.utcnow() - datetime.timedelta(
-        minutes=1
+    recent_start: datetime.datetime = datetime.datetime.utcnow() - datetime.timedelta(
+        minutes=RECENT_POWER_WINDOW_MINUTES
     )
 
     query = f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{lasthour}'"
@@ -347,15 +351,30 @@ async def estimate_currenthourusage(pers) -> int:
         # Happens around midnight
         return np.nan
 
-    # Use last minute for extrapolation:
-    lastminutes: pd.DataFrame = await pers.influxdb.dframe_query(
-        f"SELECT mean(*) FROM {CURRENT_POWER_ITEM} WHERE time > '{lastminute}'"
+    # Use an exponentially weighted recent level for extrapolation:
+    recent_df: pd.DataFrame = await pers.influxdb.dframe_query(
+        f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{recent_start}'"
     )
-    if isinstance(lastminutes, dict) or lastminutes.empty:
-        # If last minute fails, maybe intermittently missing new data:
-        lastminutes = pd.DataFrame([2000])
+    if isinstance(recent_df, dict) or "value" not in recent_df or recent_df.empty:
+        # If recent data fails, maybe intermittently missing new data:
+        recent_level = 2000.0
+    else:
+        recent_level = _recent_power_level(recent_df["value"])
 
-    return _estimate_currenthourusage(lasthour_df["value"], lastminutes.values[0][0])
+    return _estimate_currenthourusage(lasthour_df["value"], recent_level)
+
+
+def _recent_power_level(recent_series: pd.Series) -> float:
+    """Exponentially weighted (time-based) mean of recent power samples, where
+    the newest samples weigh the most."""
+    return float(
+        recent_series.ewm(
+            halflife=pd.Timedelta(minutes=RECENT_POWER_HALFLIFE_MINUTES),
+            times=recent_series.index,
+        )
+        .mean()
+        .iloc[-1]
+    )
 
 
 def _estimate_currenthourusage(

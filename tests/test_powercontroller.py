@@ -101,6 +101,17 @@ def test_estimate_currenthourusage_late_first_sample():
     assert powercontroller._estimate_currenthourusage(series, 0) == 1502
 
 
+def test_recent_power_level_weights_newest_samples():
+    index = pd.date_range("2024-01-01 10:00:00", periods=300, freq="s")
+    # 4 minutes at 1000W, then 1 minute at 5000W:
+    series = pd.Series(index=index, data=[1000] * 240 + [5000] * 60)
+    level = powercontroller._recent_power_level(series)
+    assert level > series.mean()  # plain mean is 1800
+    assert level < 5000
+
+    assert powercontroller._recent_power_level(series.iloc[:1]) == 1000
+
+
 @pytest.mark.asyncio
 async def test_estimate_currenthourusage_for_real():
     """Assert that the current/live usage for the house is estimatable
