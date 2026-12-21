@@ -88,9 +88,7 @@ class InfluxDBConnection:
         resp = await self.client.query(f"SELECT last(value) FROM {item}")
         divisors = {"minutes": 60, "seconds": 1, "hours": 60 * 60}
         assert unit in divisors
-        return (
-            pd.Timestamp(datetime.datetime.utcnow(), tz="utc") - resp.index[0]
-        ).seconds / divisors[unit]
+        return (pd.Timestamp.now(tz="utc") - resp.index[0]).seconds / divisors[unit]
 
     async def get_measurements(self):
         """Return a list of all measurements in database"""

@@ -65,7 +65,7 @@ async def fix_powerstate(pers):
         ):
             sensor_series = await pers.influxdb.get_series(
                 floordata["sensor_item"],
-                since=datetime.datetime.utcnow() - datetime.timedelta(hours=2),
+                since=_utcnow_naive() - datetime.timedelta(hours=2),
             )
             resampled = sensor_series.resample(rule="10min").mean()
 
@@ -274,6 +274,11 @@ def _decide(overshoot: int, powerload_df: pd.DataFrame) -> List[Dict[str, dict]]
     return actions
 
 
+def _utcnow_naive() -> datetime.datetime:
+    """Current UTC time as a naive datetime, as used in Influx time queries."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 async def turn(pers, action: str, device: Dict[str, Any], dryrun=False) -> None:
     """Perform an action on a specific power device.
 
@@ -337,10 +342,10 @@ async def estimate_currenthourusage(pers) -> float:
     of the hour). Returns nan if there is no data."""
     # NB: This does not use the cumulative estimate, which would
     # be smart in case of hiatuses in the live data!
-    lasthour: datetime.datetime = datetime.datetime.utcnow().replace(
+    lasthour: datetime.datetime = _utcnow_naive().replace(
         second=0, minute=0, microsecond=0
     )
-    recent_start: datetime.datetime = datetime.datetime.utcnow() - datetime.timedelta(
+    recent_start: datetime.datetime = _utcnow_naive() - datetime.timedelta(
         minutes=RECENT_POWER_WINDOW_MINUTES
     )
 
