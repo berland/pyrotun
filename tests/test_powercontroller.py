@@ -90,6 +90,17 @@ def test_estimate_currenthourusage_athourstart():
     assert est == 200
 
 
+def test_estimate_currenthourusage_late_first_sample():
+    # First sample arrives 30 minutes into the hour; the window must still
+    # be aligned to the hour, with the first value assumed for the missing part.
+    hourstart = pd.Timestamp("2024-01-01 10:00:00")
+    series = pd.Series(
+        index=pd.date_range(hourstart + pd.Timedelta(minutes=30), periods=2, freq="s"),
+        data=[3000, 3000],
+    )
+    assert powercontroller._estimate_currenthourusage(series, 0) == 1502
+
+
 @pytest.mark.asyncio
 async def test_estimate_currenthourusage_for_real():
     """Assert that the current/live usage for the house is estimatable

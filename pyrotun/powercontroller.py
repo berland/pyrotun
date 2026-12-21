@@ -365,9 +365,15 @@ def _estimate_currenthourusage(
     testing"""
     if lasthour_series.empty:
         return round(lastminute_value)
-    time_min = lasthour_series.index.min()
+    time_min = lasthour_series.index.min().floor("h")
     time_max = time_min + datetime.timedelta(hours=1)
     lasthour_s = lasthour_series.resample("s").mean().ffill()
+    if lasthour_s.index[0] > time_min:
+        # Data starting late in the hour: assume the first value held
+        # since the start of the hour, so the window stays aligned to the hour.
+        lasthour_s = lasthour_s.reindex(
+            pd.date_range(time_min, lasthour_s.index[-1], freq="s")
+        ).bfill()
     remainder_hour = pd.Series(
         index=pd.date_range(
             start=lasthour_s.index[-1] + datetime.timedelta(seconds=1),
