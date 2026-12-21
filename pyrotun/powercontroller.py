@@ -356,8 +356,12 @@ async def estimate_currenthourusage(pers) -> int:
         f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{recent_start}'"
     )
     if isinstance(recent_df, dict) or "value" not in recent_df or recent_df.empty:
-        # If recent data fails, maybe intermittently missing new data:
-        recent_level = 2000.0
+        # No recent data, maybe a hiatus in the live data. The latest known
+        # value this hour is the best guess for the current level.
+        recent_level = float(lasthour_df["value"].iloc[-1])
+        logger.warning(
+            f"No recent power data, extrapolating from last value {recent_level}"
+        )
     else:
         recent_level = _recent_power_level(recent_df["value"])
 

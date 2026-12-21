@@ -113,6 +113,26 @@ def test_recent_power_level_weights_newest_samples():
 
 
 @pytest.mark.asyncio
+async def test_estimate_currenthourusage_without_recent_data():
+    """With no recent samples, extrapolate from the last known value
+    instead of a hardcoded default."""
+    hourstart = datetime.datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    hour_df = pd.DataFrame(
+        {"value": [3000.0] * 2}, index=pd.date_range(hourstart, periods=2, freq="s")
+    )
+
+    class FakeInflux:
+        async def dframe_query(self, query):
+            return hour_df if "SELECT *" in query and str(hourstart) in query else {}
+
+    class FakePers:
+        influxdb = FakeInflux()
+
+    est = await powercontroller.estimate_currenthourusage(FakePers())
+    assert est == 3000
+
+
+@pytest.mark.asyncio
 async def test_estimate_currenthourusage_for_real():
     """Assert that the current/live usage for the house is estimatable
     and that it follows within a quite broad range."""
