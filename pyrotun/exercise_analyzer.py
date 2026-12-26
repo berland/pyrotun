@@ -389,11 +389,6 @@ async def make_description_from_tcx(directory: Path) -> dict[str, str]:  # noqa:
             langefarter = "-".join(
                 [seconds_pr_km_to_pace(t) for t in data[rows_lang]["time"].values]
             )
-            hr_cost_lang = round(
-                (data[rows_lang]["hr_avg"] - data[rows_lang]["expected_hr_avg"]).mean(),
-                1,
-            )
-
             puls_str = ""  # f" (pulskostnad {hr_cost_lang})" if hr_cost_lang else ""
             desc_lang = f"{sum(rows_lang)} lange på {langefarter}{puls_str}, "
         else:
@@ -410,10 +405,6 @@ async def make_description_from_tcx(directory: Path) -> dict[str, str]:  # noqa:
         if sum(rows_400):
             startfart400 = int(data[rows_400]["time"].head(1).values[0])
             sluttfart400 = int(data[rows_400]["time"].tail(1).values[0])
-            hr_cost_400 = round(
-                (data[rows_400]["hr_avg"] - data[rows_400]["expected_hr_avg"]).mean(),
-                1,
-            )
             desc_400 = f"{sum(rows_400)}x400m {startfart400}->{sluttfart400}s,"
         else:
             desc_400 = ""
@@ -601,7 +592,7 @@ async def analyze_all():
     dfs = []
     # Archived exercises were analyzed while live; only their cached results are
     # used, since the archive is read-only.
-    for name, content in exercise_archive.iter_archived_files(
+    for _name, content in exercise_archive.iter_archived_files(
         "analyzed.pkl", EXERCISE_DIR
     ):
         await asyncio.sleep(0)

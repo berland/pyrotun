@@ -110,6 +110,7 @@ ignore = [
   "PLR0912", # too many branches
   "PLR0913", # too many arguments in function def
   "PLR0915", # too many statements
+  "PLR0917", # too many positional arguments
   "PLW0602", # global statement
   "PLW0603", # global statement
 ]
