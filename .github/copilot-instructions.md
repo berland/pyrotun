@@ -28,7 +28,6 @@ Run the service locally: `python pyrotun/pyrotunservice.py` (loads `.env` via py
 - `pyrotun/connections/` — thin clients for each external system (OpenHAB REST, InfluxDB, Tibber, Solis, Smappee, myUplink, Homely, Home Assistant, Polar, Yr, UniFi Protect, SectorAlarm, ...).
 - Top-level `pyrotun/poll*.py` modules poll a backend and push values to OpenHAB items; domain logic lives in modules such as `waterheater.py`, `powercontroller.py`, `poweranalysis.py`, `powermodels.py`, `floors.py`, `elvatunheating.py`, `houseshadow.py`, `vent_calculations.py`. Model parameters/mappings live in YAML next to the code (`floors.yml`, `hasslink.yml`, `*openhab.yml`).
 - Polar/exercise pipeline: `polar_dump.py`, `update_polar_nightly.py`, `exercise_uploader.py`, `exercise_analyzer.py` (+ `strava/`); the repo-root `plot_polar_*.py` / `polar_nightly_*.py` scripts are standalone analysis scripts.
-- `habapp/` holds HABApp config and rules (runs inside a separate HABApp process, not part of the `pyrotun` package).
 - Errors: `global_exception_handler` in `pyrotunservice.py` forwards unhandled asyncio exceptions to Pushover (deduplicated, cleared hourly).
 
 ## Conventions

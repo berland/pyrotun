@@ -24,7 +24,6 @@ dependencies = [
     "geopy",
     "gpxpy",
     "fastapi",
-    # habapp er no-go for elvcat
     "holidays",
     "isodate",
     "lxml",
