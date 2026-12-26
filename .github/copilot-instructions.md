@@ -1,6 +1,10 @@
 # Copilot instructions for pyrotun
 
-pyrotun is a private, long-running asyncio service that complements an OpenHAB home-automation installation (house heating, power prices, EV/solar, water heater, Polar exercise data, etc.). Code is deployed by systemd (`pyrotun.service`, and `pyelvtun.service` for the separate Elvatun entry point).
+pyrotun is a private, long-running asyncio service that complements OpenHAB home-automation installations (house heating, power prices, EV/solar, water heater, Polar exercise data, etc.). Code is deployed by systemd (`pyrotun.service`, and `pyelvtun.service` for the separate Elvatun entry point).
+
+## Two OpenHAB instances
+
+The same codebase works against two separate OpenHAB instances on different hosts, and must stay compatible with both: the main home (hostname `raaserv`) and Elvatun, a mountain cabin (hostname `elvcat`, run via `pyelvtun.service`). Item names and available backends differ between them, so host-specific values are selected with `socket.gethostname()` (see the `match` in `pyrotun/powercontroller.py`). When adding or changing OpenHAB item names or host-dependent behaviour, keep both instances working.
 
 ## Build, test, lint
 
