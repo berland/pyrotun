@@ -12,7 +12,12 @@ import logging
 import os
 
 import dotenv
-from aiohttp import ClientConnectorDNSError, ConnectionTimeoutError, ContentTypeError
+from aiohttp import (
+    ClientConnectorDNSError,
+    ConnectionTimeoutError,
+    ContentTypeError,
+    ServerDisconnectedError,
+)
 
 import pyrotun
 import pyrotun.persist
@@ -90,7 +95,11 @@ class SolisConnection:
                     logger.error(err)
                     return {}
                 return json_response
-        except (ConnectionTimeoutError, ClientConnectorDNSError):
+        except (
+            ConnectionTimeoutError,
+            ClientConnectorDNSError,
+            ServerDisconnectedError,
+        ):
             logger.exception("Solis cloud temporarily down")
             return {}
 
