@@ -41,6 +41,14 @@
   type: bool
   id: 495dab28-889d-459f-8a40-f9d335822963
 
+- name: Bevegelse gjesterom
+  openhab_item: Sensor_Gjesterom_taktemperatur_homely
+  featurepath: temperature/states/temperature/value
+- name: Bevegelse gjesterom
+  openhab_item: Sensor_Gjesterom_bevegelse_raw
+  featurepath: alarm/states/alarm/value
+  type: bool
+
 - name: Bevegelse stue
   openhab_item: Sensor_Stue_taktemperatur_homely
   featurepath: temperature/states/temperature/value
@@ -81,13 +89,16 @@
   openhab_item: Sensor_BakdorVerksted_temperatur
   featurepath: temperature/states/temperature/value
 
-# Elvatunet
+# Elvatunet (location must be contained in the Homely location name)
 - name: Røyksensor loft
+  location: Elvatunet
   openhab_item: Sensor_Loftsstue_Elvatunet_temperatur
   featurepath: temperature/states/temperature/value
 - name: Røyksensor stue
+  location: Elvatunet
   openhab_item: Sensor_Stue_Elvatunet_temperatur
   featurepath: temperature/states/temperature/value
 - name: Røyksensor gang
+  location: Elvatunet
   openhab_item: Sensor_Gang_Elvatunet_temperatur
   featurepath: temperature/states/temperature/value

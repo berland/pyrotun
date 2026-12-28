@@ -154,20 +154,36 @@ async def update_openhab(pers, data):
         if oh_value is not None:
             await set_item_logged(pers, "polling", ALARM_ARMED_ITEM, oh_value)
 
-    devices_used = set(value["name"] for value in pers.homely.config)
-    homely_devices = set(value["name"] for value in data["devices"])
-    unused_homely_devices = set(homely_devices) - set(devices_used)
-    notexisting_homely_devices = set(devices_used) - set(homely_devices)
+    location_name = data["name"].strip()
+    config = [
+        conf_item
+        for conf_item in pers.homely.config
+        if conf_item.get("location", ALARM_LOCATION_NAME).casefold()
+        in location_name.casefold()
+    ]
+    matched_devices = {}  # index in config -> homely device
+    for ix, conf_item in enumerate(config):
+        for device in data["devices"]:
+            if _same_device(conf_item, device):
+                matched_devices[ix] = device
+                break
+    used_ids = {id(device) for device in matched_devices.values()}
+    unused_homely_devices = {
+        device["name"] for device in data["devices"] if id(device) not in used_ids
+    }
+    notexisting_homely_devices = {
+        conf_item["name"]
+        for ix, conf_item in enumerate(config)
+        if ix not in matched_devices
+    }
     if unused_homely_devices:
         logger.warning(f"Unused homely devices: {unused_homely_devices}")
     if notexisting_homely_devices:
         logger.warning(f"Not existing homely devices: {notexisting_homely_devices}")
-    for conf_item in pers.homely.config:
-        if conf_item["name"] in notexisting_homely_devices:
+    for ix, conf_item in enumerate(config):
+        if ix not in matched_devices:
             continue
-        item_dict = next(
-            item for item in data["devices"] if item["name"] == conf_item["name"]
-        )
+        item_dict = matched_devices[ix]
         value = fold("features/" + conf_item["featurepath"], item_dict)
         if value is None:
             logger.warning(
@@ -180,6 +196,13 @@ async def update_openhab(pers, data):
         await set_item_logged(
             pers, "polling", conf_item["openhab_item"], oh_value, method
         )
+
+
+def _same_device(conf_item: dict, device: dict) -> bool:
+    """A config entry points to a device by id if it has one, otherwise by name"""
+    if conf_item.get("id") and conf_item["id"] == device.get("id"):
+        return True
+    return conf_item["name"].strip() == device["name"].strip()
 
 
 def fold(path: str, data: dict, separator: str = "/") -> Any:
