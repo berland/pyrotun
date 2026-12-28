@@ -11,12 +11,10 @@ import datetime
 import json
 import math
 import os
-import traceback
 from pathlib import Path
 from typing import Any, List
 
 import aiocron
-import aiohttp
 import dotenv
 
 import pyrotun
@@ -28,6 +26,7 @@ import pyrotun.connections.smappee
 import pyrotun.connections.solis
 import pyrotun.connections.tibber
 import pyrotun.dataspike_remover
+import pyrotun.errorhandling
 
 # import pyrotun.discord
 # import pyrotun.disruptive
@@ -71,61 +70,9 @@ EVERY_DAY = "0 0 * * *"
 EVERY_MIDNIGHT = EVERY_DAY
 
 
-async def send_pushover(message: str, title: str = "Async App Error"):
-    PUSHOVER_URL = "https://api.pushover.net/1/messages.json"
-    payload = {
-        "token": os.getenv("PUSHOVER_APIKEY"),
-        "user": os.getenv("PUSHOVER_USER"),
-        "title": title,
-        "message": message,
-        "priority": 1,
-    }
-
-    async with (
-        aiohttp.ClientSession() as session,
-        session.post(PUSHOVER_URL, data=payload) as resp,
-    ):
-        if resp.status != 200:
-            err = await resp.text()
-            logger.error(f"Failed to send pushover: {err}")
-
-
-PUSHED_EXCEPTIONS = set()
-
-
-def global_exception_handler(loop, context):
-    global PUSHED_EXCEPTIONS
-    exc = context.get("exception")
-
-    logger.error(f"Caught exception and sending it to pushover {exc}", exc_info=exc)
-
-    if exc:
-        tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        message = tb
-    else:
-        # No exception object, just a message
-        message = context.get("message", "Unknown asyncio exception")
-
-    # Pushover limit ~1024 chars
-    message = message[-1000:]
-
-    if "503 Service Temporarily Unavailable" in message:
-        return
-
-    if message not in PUSHED_EXCEPTIONS:
-        asyncio.create_task(
-            send_pushover(
-                title="Unhandled asyncio exception",
-                message=message,
-            )
-        )
-        PUSHED_EXCEPTIONS.add(message)
-
-
 @aiocron.crontab(EVERY_HOUR)
 async def clear_pushed_exceptions() -> None:
-    global PUSHED_EXCEPTIONS
-    PUSHED_EXCEPTIONS = set()
+    pyrotun.errorhandling.PUSHED_EXCEPTIONS.clear()
 
 
 def get_alexa_serial_to_devicename() -> dict:
@@ -428,7 +375,7 @@ async def at_startup(pers) -> List[Any]:
 async def main():
     logger.info("Starting pyrotun service")
     loop = asyncio.get_event_loop()
-    loop.set_exception_handler(global_exception_handler)
+    loop.set_exception_handler(pyrotun.errorhandling.global_exception_handler)
     pers = pyrotun.persist.PyrotunPersistence()
     await pers.ainit(requested="all")
 

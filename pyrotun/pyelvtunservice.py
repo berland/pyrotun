@@ -24,6 +24,7 @@ import pyrotun.connections.tibber
 import pyrotun.dataspike_remover
 import pyrotun.discord
 import pyrotun.elvatunheating
+import pyrotun.errorhandling
 import pyrotun.floors
 import pyrotun.houseshadow
 import pyrotun.persist
@@ -127,6 +128,10 @@ def setup_crontabs(pers):
             set_thing_enabled("tibber:tibberapi:elvatunet19", True)
 
     @aiocron.crontab(EVERY_HOUR)
+    async def clear_pushed_exceptions():
+        pyrotun.errorhandling.PUSHED_EXCEPTIONS.clear()
+
+    @aiocron.crontab(EVERY_HOUR)
     async def yrmelding():
         logger.info(" ** Yrmelding")
         await pyrotun.yrmelding.main(pers)
@@ -172,6 +177,9 @@ async def at_startup(pers) -> List[Any]:
 
 async def main():
     logger.info("Starting pyelvtun service")
+    asyncio.get_event_loop().set_exception_handler(
+        pyrotun.errorhandling.global_exception_handler
+    )
     pers = pyrotun.persist.PyrotunPersistence()
 
     await pers.ainit(

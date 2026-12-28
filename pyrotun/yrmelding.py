@@ -82,9 +82,13 @@ async def main(pers=None):
     for yr_item in forecast_df.columns:
         if "percentile" in yr_item:
             continue
-        await pers.openhab.set_item(
-            "Yr_" + yr_item, forecast_df.iloc[0][yr_item], log=True
-        )
+        try:
+            await pers.openhab.set_item(
+                "Yr_" + yr_item, forecast_df.iloc[0][yr_item], log=True
+            )
+        except Exception:
+            # A column from met.no without a matching item must not stop the rest
+            logger.exception("Could not set Yr_%s", yr_item)
 
     # YrMaksTempNeste6timer
     await pers.openhab.set_item(
