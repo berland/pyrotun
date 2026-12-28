@@ -535,7 +535,6 @@ async def amain(
     est: int = await estimate_currenthourusage(pers)
     logger.info(f"Estimated power usage for current hour is: {est} Wh")
     if socket.gethostname() == "elvcat":
-        await pers.openhab.set_item("EstimatedWh_thishour", est)
         return
     powerload_df: pd.DataFrame = await get_powerloads(pers)
 
