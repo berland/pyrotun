@@ -1,10 +1,17 @@
+"""One-off script to (re-)register the Strava webhook subscription.
+
+Run this once after the FastAPI app (main.py) is up and reachable at
+main.CALLBACK_BASE_URL (nginx on bobserv reverse-proxies that permanent
+public URL to this machine's FastAPI port). Only needs to be re-run if
+the callback URL ever changes.
+"""
+
 import os
 import time
 
 import requests
 from dotenv import load_dotenv
-from pyngrok import ngrok
-from pyngrok.exception import PyngrokNgrokError
+from main import CALLBACK_BASE_URL, VERIFY_TOKEN
 
 load_dotenv()
 
@@ -12,18 +19,6 @@ PORT = 5444
 STRAVA_API = "https://www.strava.com/api/v3/push_subscriptions"
 CLIENT_ID = os.getenv("STRAVA_CLIENT_ID")
 CLIENT_SECRET = os.getenv("STRAVA_CLIENT_SECRET")
-VERIFY_TOKEN = "vapourfly"
-
-print(CLIENT_ID)
-print(CLIENT_SECRET)
-
-
-def start_ngrok():
-    # Open a HTTP tunnel on the specified port
-    ngrok.set_auth_token(os.getenv("NGROK_AUTHTOKEN"))
-    http_tunnel = ngrok.connect(PORT, bind_tls=True)
-    print(f"ngrok tunnel started at {http_tunnel.public_url}")
-    return http_tunnel.public_url
 
 
 def register_strava_webhook(public_url: str):
@@ -93,20 +88,5 @@ def wait_for_fastapi(url=f"http://localhost:{PORT}/health", timeout=30, interval
 
 if __name__ == "__main__":
     wait_for_fastapi()
-    print("Starting ngrok...")
-    try:
-        public_url = start_ngrok()
-    except PyngrokNgrokError:
-        print("Waiting for previous ngrok connection to deregister..")
-        time.sleep(5)
-        public_url = start_ngrok()
-
-    print("Registering Strava webhook...")
-    register_strava_webhook(public_url)
-
-    try:
-        while True:
-            print(" [ ngrok-proxy heartbeat (240s) ]")
-            time.sleep(240)
-    except KeyboardInterrupt:
-        print("Shutting down")
+    print(f"Registering Strava webhook at {CALLBACK_BASE_URL}...")
+    register_strava_webhook(CALLBACK_BASE_URL)

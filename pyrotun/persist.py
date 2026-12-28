@@ -26,6 +26,7 @@ class PyrotunPersistence:
         self.unifiprotect = None
         self.waterheater = None
         self.yr = None
+        self.zaptec = None
         self.elvatunheating = None
 
         # If true, no values are never sent anywhere
@@ -74,6 +75,10 @@ class PyrotunPersistence:
         if "yr" in requested or "all" in requested:
             self.yr = connections.yr.YrConnection()
             await self.yr.ainit(websession=self.websession)
+
+        if "zaptec" in requested or "all" in requested:
+            self.zaptec = connections.zaptec.ZaptecConnection()
+            await self.zaptec.ainit(websession=self.websession)
 
         if "powermodels" in requested or "all" in requested:
             self.powermodels = powermodels.Powermodels()

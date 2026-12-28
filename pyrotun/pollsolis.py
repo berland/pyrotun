@@ -29,12 +29,19 @@ async def amain(pers=None, debug=False):
 
 async def post_solisdata_to_openhab(pers) -> None:
     logger.info("Posting Solis data to OpenHAB")
-    config = yaml.safe_load(Path(CONFIGSOLIS).read_text(encoding="utf-8"))
+    config: list[dict[str, str]] = yaml.safe_load(
+        Path(CONFIGSOLIS).read_text(encoding="utf-8")
+    )
     data = await pers.solis.get_data()
     if not data.get("success", False):
         logger.error("Error message from Solis cloud: " + data.get("msg", "empty"))
         return
     for conf_item in config:
+        if (conf_item["openhab_item"] == "SolcelleWatt") and (
+            int(data["data"][conf_item["solisname"]]) < 21
+        ):
+            # Solis rapporterer gjerne 10 watt gjennom hele natta
+            data["data"][conf_item["solisname"]] = 0
         await pers.openhab.set_item(
             conf_item["openhab_item"],
             str(data["data"][conf_item["solisname"]]),

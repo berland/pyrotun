@@ -1,7 +1,10 @@
 import asyncio
+import datetime
+import json
 import os
 
 import dotenv
+import mashumaro
 import pygeohash
 from aiohttp import ClientResponseError, ClientSession
 from myskoda import MySkoda
@@ -39,6 +42,14 @@ async def amain(pers=None, debug=False):
             if "identity.vwgroup.io/signin" in str(err):
                 logger.error(f"Skoda redirecting to signin webpage, sigh, {err}")
                 return
+            if isinstance(err, json.JSONDecodeError):
+                # orjson.JSONDecodeError subclasses this. Skoda answered the
+                # login with something that was not JSON (typically HTML).
+                logger.error("Skoda login gave a non-JSON response, ignoring")
+                return
+            if "ClientConnectorDNSError" in str(err):
+                logger.error("Temporary DNS problems, lets just ignore")
+                return
             else:
                 raise err
         vin = os.getenv("SKODA_VIN", "")
@@ -47,6 +58,8 @@ async def amain(pers=None, debug=False):
             charge = await myskoda.get_charging(vin)
             positions = await myskoda.get_positions(vin)
             health = await myskoda.get_health(vin)
+        except mashumaro.exceptions.InvalidFieldValue:
+            logger.warning("myskoda-koden som ikke er oppdatert mot skoda api")
         except ClientResponseError as err:
             if err.status in (404, 500):
                 logger.warning(
@@ -55,9 +68,12 @@ async def amain(pers=None, debug=False):
                 )
             else:
                 logger.error(f"Skoda API not playing along, gave {err}")
-                raise RuntimeError(
-                    "Kanske det må trykkes på en samtykke-webside, finn url i traceback"
-                ) from err
+                if 16 < datetime.datetime.now().hour < 23:
+                    # Får denne når bilen er på verksted, så ikke raise på dagtid
+                    raise RuntimeError(
+                        "Kanskje det må trykkes på en samtykke-webside, "
+                        "finn url i traceback"
+                    ) from err
 
     if health:
         await pers.openhab.set_item("EnyaqKm1", str(health.mileage_in_km), log=True)
@@ -122,11 +138,17 @@ async def amain(pers=None, debug=False):
             await pers.openhab.set_item(
                 "EnyaqCoordinatesGeohash",
                 f"{geohash}",
-                log=False,
+                log=True,
             )
             async with ClientSession() as session:
+                headers = {
+                    "User-Agent": (
+                        "RaatunHomeAutomation/1.0 (contact: berland@pvv.ntnu.no)"
+                    )
+                }
                 response = await session.get(
-                    f"https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=json"
+                    f"https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=json",
+                    headers=headers,
                 )
 
                 if response.status == 200:
@@ -142,6 +164,8 @@ async def amain(pers=None, debug=False):
                         f"{address['county']}{country}",
                         log=True,
                     )
+                else:
+                    logger.warning(f"Reverse geohash lookup failed {response}")
 
     if close_pers:
         await pers.aclose()

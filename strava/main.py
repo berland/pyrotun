@@ -14,11 +14,25 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from pyrotun import exercise_analyzer
+from pyrotun import exercise_analyzer, exercise_uploader
 
 VERIFY_TOKEN = "vapourfly"  # Only used for initial handshake
+
+# Permanent public URL, reverse-proxied by nginx on bobserv to this
+# machine's FastAPI port. Replaces the old ngrok tunnel.
+CALLBACK_BASE_URL = "https://strava.raaserv.no"
+
 logger = logging.getLogger(__name__)
 load_dotenv()
+
+
+def strava_defaulted_activity_name(name: str) -> bool:
+    return (
+        "Run" in name
+        or "med løping" in name
+        or "Løping på" in name
+        or "Løping om" in name
+    )
 
 
 @asynccontextmanager
@@ -64,7 +78,8 @@ async def heartbeat_logger():
 
 async def shoe_poller():
     while True:
-        for activity_id in ACTIVITIES_TO_BE_POLLED_FOR_GEAR:
+        logger.info("Shoe-poller heartbeat")
+        for activity_id in list(ACTIVITIES_TO_BE_POLLED_FOR_GEAR):
             logger.info(f"Polling activity {activity_id} for gear")
             activity = await get_activity(activity_id)
             if activity["gear_id"] != UNDEFINED_SHOE:
@@ -197,24 +212,63 @@ async def process_activity_update(activity_id: str, aspect_type: str):
             updates["description"] = "Zwift"
         print(f"Submitting activity updates: {updates}")
         update_activity(activity_id, updates)
+        if not updates.get("private") and aspect_type == "create":
+            # No Polar export exists for Zwift, so upload directly
+            await exercise_uploader.upload_strava_activity(activity)
+    elif activity.get("sport_type", "") == "WeightTraining":
+        start_time = datetime.datetime.fromisoformat(str(activity["start_date_local"]))
+        if start_time.weekday() == 0 and 8 < start_time.hour < 11:  # Mandag
+            updates["name"] = "Gym på jobben"
+            updates["description"] = (
+                "Mandagsstyrkeprogram: legg, lår, hofte og litt mage."
+            )
+        if float(activity.get("moving_time", "0")) < 30 * 60:
+            updates["name"] = "Ministyrkeøkt"
+            updates["description"] = ""
+            updates["hide_from_home"] = True
+        print(f"Submitting activity updates: {updates}")
+        update_activity(activity_id, updates)
 
     updates = await exercise_analyzer.make_description_from_stravaactivity(activity)
-    if updates and "Run" in activity["name"]:
+    if updates and strava_defaulted_activity_name(activity["name"]):
         print(f"Submitting activity updates: {updates}")
         if "Til jobb" in updates["name"]:
             ACTIVITIES_TO_BE_POLLED_FOR_GEAR.add(activity["id"])
         update_activity(activity_id, updates)
 
+    activity_date = None
     if "start_date_local" in activity:
+        activity_date = datetime.datetime.fromisoformat(
+            activity.get("start_date_local", "")
+        )
         counter = 0
         tcxfilename = None
         while counter < 30 * 60 and tcxfilename is None:
             tcxfilename = find_nearby_file(activity["start_date_local"])
+            if not tcxfilename:
+                # Looks like Polar API is giving wrong start_date and the file is put
+                # an hour ahead.
+                tcxfilename = find_nearby_file(
+                    activity["start_date_local"], hourdelta=-1
+                )
             counter += 1
             await asyncio.sleep(1)
         if tcxfilename:
+            strava_file = tcxfilename / "strava_id"
+            if not strava_file.is_file() or strava_file.read_text() != str(
+                activity["id"]
+            ):
+                # Picked up by exercise_uploader, which links it in treningsdagbok
+                strava_file.write_text(str(activity["id"]))
             updates = await exercise_analyzer.make_description_from_tcx(tcxfilename)
-            if updates and "Run" in activity["name"]:
+            if updates and strava_defaulted_activity_name(activity["name"]):
+                if (
+                    updates.get("name") == "Hjem fra jobb"
+                    and activity_date
+                    and activity.get("gear_id", "") == UNDEFINED_SHOE
+                    and activity_date in GEAR_ID_PR_DATE
+                ):
+                    updates["gear_id"] = GEAR_ID_PR_DATE[activity_date]
                 print(f"Submitting activity updates: {updates}")
                 update_activity(activity_id, updates)
             else:
@@ -227,7 +281,16 @@ async def process_activity_update(activity_id: str, aspect_type: str):
                 f"TCX file never appeared on disk for {activity['start_date_local']=}"
             )
 
-    if aspect_type == "create" and "Run" in activity["name"]:
+    if (
+        aspect_type == "create"
+        and "Run" in activity["name"]
+        and not (
+            # Avoid pushing notification if we already know the shoe pair
+            "Fra jobb" in updates["name"]
+            and activity_date
+            and activity_date in GEAR_ID_PR_DATE
+        )
+    ):
         await check_and_notify_about_undefined_shoe(activity)
 
     if aspect_type == "update" and "jobb" in activity.get("name", ""):
@@ -291,11 +354,13 @@ def update_activity(activity_id: str, data):
         return None
 
 
-def find_nearby_file(iso_timestamp_from_strava, seconds_range=3) -> Path | None:
+def find_nearby_file(
+    iso_timestamp_from_strava: str, seconds_range=3, hourdelta: int = 0
+) -> Path | None:
     base_dir = Path("/home/berland/polar_dump")
     fmt = "%Y-%m-%dT%H:%M:%S"
     base_time = datetime.datetime.strptime(iso_timestamp_from_strava.rstrip("Z"), fmt)
-
+    base_time -= datetime.timedelta(hours=hourdelta)
     for delta_sec in range(-seconds_range, seconds_range + 1):
         candidate_time = base_time + datetime.timedelta(seconds=delta_sec)
         candidate_path = base_dir / candidate_time.strftime(fmt) / "tcx"
@@ -324,7 +389,7 @@ async def exchange_token(request: Request):
     authorize this app. To get to the authorize webpage, use a browser where
     user is logged in at Strava and visit
 
-    https://www.strava.com/oauth/authorize?client_id=XXXXXXX&response_type=code&redirect_uri=https://XXXXXXXXX.ngrok-free.app/oauth/callback&scope=read,activity:read_all,activity:write&approval_prompt=force
+    https://www.strava.com/oauth/authorize?client_id=XXXXXXX&response_type=code&redirect_uri={CALLBACK_BASE_URL}/oauth/callback&scope=read,activity:read_all,activity:write&approval_prompt=force
     """
     params = dict(request.query_params)
     code = params.get("code")

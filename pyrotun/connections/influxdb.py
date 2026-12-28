@@ -58,10 +58,11 @@ class InfluxDBConnection:
         return resp[[item]]
 
     async def get_series_grouped(
-        self, item, aggregator="mean", time="1h", condition=""
+        self, item, aggregator="mean", time="1h", condition="", offset="0h"
     ) -> pd.DataFrame:
         query = (
-            f"SELECT {aggregator}(value) FROM {item} {condition} group by time({time})"
+            f"SELECT {aggregator}(value) FROM {item} "
+            f"{condition} group by time({time},{offset})"
         )
         resp = await self.client.query(query)
         resp.columns = [item]
@@ -87,9 +88,7 @@ class InfluxDBConnection:
         resp = await self.client.query(f"SELECT last(value) FROM {item}")
         divisors = {"minutes": 60, "seconds": 1, "hours": 60 * 60}
         assert unit in divisors
-        return (
-            pd.Timestamp(datetime.datetime.utcnow(), tz="utc") - resp.index[0]
-        ).seconds / divisors[unit]
+        return (pd.Timestamp.now(tz="utc") - resp.index[0]).seconds / divisors[unit]
 
     async def get_measurements(self):
         """Return a list of all measurements in database"""

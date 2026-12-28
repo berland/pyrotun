@@ -65,7 +65,7 @@ async def fix_powerstate(pers):
         ):
             sensor_series = await pers.influxdb.get_series(
                 floordata["sensor_item"],
-                since=datetime.datetime.utcnow() - datetime.timedelta(hours=2),
+                since=_utcnow_naive() - datetime.timedelta(hours=2),
             )
             resampled = sensor_series.resample(rule="10min").mean()
 
@@ -274,6 +274,11 @@ def _decide(overshoot: int, powerload_df: pd.DataFrame) -> List[Dict[str, dict]]
     return actions
 
 
+def _utcnow_naive() -> datetime.datetime:
+    """Current UTC time as a naive datetime, as used in Influx time queries."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 async def turn(pers, action: str, device: Dict[str, Any], dryrun=False) -> None:
     """Perform an action on a specific power device.
 
@@ -328,16 +333,20 @@ async def turn(pers, action: str, device: Dict[str, Any], dryrun=False) -> None:
             await pers.openhab.set_item(device["switch_item"], action, log=True)
 
 
-async def estimate_currenthourusage(pers) -> int:
+RECENT_POWER_WINDOW_MINUTES = 5
+RECENT_POWER_HALFLIFE_MINUTES = 1
+
+
+async def estimate_currenthourusage(pers) -> float:
     """Estimates what the hour usage in Wh will be for the current hour (at end
-    of the hour)"""
+    of the hour). Returns nan if there is no data."""
     # NB: This does not use the cumulative estimate, which would
     # be smart in case of hiatuses in the live data!
-    lasthour: datetime.datetime = datetime.datetime.utcnow().replace(
+    lasthour: datetime.datetime = _utcnow_naive().replace(
         second=0, minute=0, microsecond=0
     )
-    lastminute: datetime.datetime = datetime.datetime.utcnow() - datetime.timedelta(
-        minutes=1
+    recent_start: datetime.datetime = _utcnow_naive() - datetime.timedelta(
+        minutes=RECENT_POWER_WINDOW_MINUTES
     )
 
     query = f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{lasthour}'"
@@ -347,15 +356,34 @@ async def estimate_currenthourusage(pers) -> int:
         # Happens around midnight
         return np.nan
 
-    # Use last minute for extrapolation:
-    lastminutes: pd.DataFrame = await pers.influxdb.dframe_query(
-        f"SELECT mean(*) FROM {CURRENT_POWER_ITEM} WHERE time > '{lastminute}'"
+    # Use an exponentially weighted recent level for extrapolation:
+    recent_df: pd.DataFrame = await pers.influxdb.dframe_query(
+        f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{recent_start}'"
     )
-    if isinstance(lastminutes, dict) or lastminutes.empty:
-        # If last minute fails, maybe intermittently missing new data:
-        lastminutes = pd.DataFrame([2000])
+    if isinstance(recent_df, dict) or "value" not in recent_df or recent_df.empty:
+        # No recent data, maybe a hiatus in the live data. The latest known
+        # value this hour is the best guess for the current level.
+        recent_level = float(lasthour_df["value"].iloc[-1])
+        logger.warning(
+            f"No recent power data, extrapolating from last value {recent_level}"
+        )
+    else:
+        recent_level = _recent_power_level(recent_df["value"])
 
-    return _estimate_currenthourusage(lasthour_df["value"], lastminutes.values[0][0])
+    return _estimate_currenthourusage(lasthour_df["value"], recent_level)
+
+
+def _recent_power_level(recent_series: pd.Series) -> float:
+    """Exponentially weighted (time-based) mean of recent power samples, where
+    the newest samples weigh the most."""
+    return float(
+        recent_series.ewm(
+            halflife=pd.Timedelta(minutes=RECENT_POWER_HALFLIFE_MINUTES),
+            times=recent_series.index,
+        )
+        .mean()
+        .iloc[-1]
+    )
 
 
 def _estimate_currenthourusage(
@@ -365,9 +393,15 @@ def _estimate_currenthourusage(
     testing"""
     if lasthour_series.empty:
         return round(lastminute_value)
-    time_min = lasthour_series.index.min()
+    time_min = lasthour_series.index.min().floor("h")
     time_max = time_min + datetime.timedelta(hours=1)
     lasthour_s = lasthour_series.resample("s").mean().ffill()
+    if lasthour_s.index[0] > time_min:
+        # Data starting late in the hour: assume the first value held
+        # since the start of the hour, so the window stays aligned to the hour.
+        lasthour_s = lasthour_s.reindex(
+            pd.date_range(time_min, lasthour_s.index[-1], freq="s")
+        ).bfill()
     remainder_hour = pd.Series(
         index=pd.date_range(
             start=lasthour_s.index[-1] + datetime.timedelta(seconds=1),
@@ -384,6 +418,8 @@ async def update_effekttrinn(pers):
     hourmaxes: List[int] = await monthly_hourmaxes(pers)
     top_watts = hourmaxes.sort_values(ascending=False)[0:3]
     mean = sum(top_watts) / len(top_watts)
+    if mean is None:
+        return
     await pers.openhab.set_item(POWER_FOR_EFFEKTTRINN, str(int(mean)), log=True)
     for idx in [_0idx + 1 for _0idx in range(len(top_watts))]:
         await pers.openhab.set_item(
@@ -532,8 +568,13 @@ async def amain(
     else:
         logger.info(f"Testkjøring for å holde oss under {upperlimit}W nå")
 
-    est: int = await estimate_currenthourusage(pers)
+    est: float = await estimate_currenthourusage(pers)
     logger.info(f"Estimated power usage for current hour is: {est} Wh")
+    if np.isnan(est):
+        logger.warning("No estimate for current hour usage, doing nothing")
+        if close_pers:
+            await pers.aclose()
+        return
     if socket.gethostname() == "elvcat":
         return
     powerload_df: pd.DataFrame = await get_powerloads(pers)

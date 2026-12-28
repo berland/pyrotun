@@ -90,6 +90,50 @@ def test_estimate_currenthourusage_athourstart():
     assert est == 200
 
 
+def test_estimate_currenthourusage_late_first_sample():
+    # First sample arrives 30 minutes into the hour; the window must still
+    # be aligned to the hour, with the first value assumed for the missing part.
+    hourstart = pd.Timestamp("2024-01-01 10:00:00")
+    series = pd.Series(
+        index=pd.date_range(hourstart + pd.Timedelta(minutes=30), periods=2, freq="s"),
+        data=[3000, 3000],
+    )
+    assert powercontroller._estimate_currenthourusage(series, 0) == 1502
+
+
+def test_recent_power_level_weights_newest_samples():
+    index = pd.date_range("2024-01-01 10:00:00", periods=300, freq="s")
+    # 4 minutes at 1000W, then 1 minute at 5000W:
+    series = pd.Series(index=index, data=[1000] * 240 + [5000] * 60)
+    level = powercontroller._recent_power_level(series)
+    assert level > series.mean()  # plain mean is 1800
+    assert level < 5000
+
+    assert powercontroller._recent_power_level(series.iloc[:1]) == 1000
+
+
+@pytest.mark.asyncio
+async def test_estimate_currenthourusage_without_recent_data():
+    """With no recent samples, extrapolate from the last known value
+    instead of a hardcoded default."""
+    hourstart = powercontroller._utcnow_naive().replace(
+        minute=0, second=0, microsecond=0
+    )
+    hour_df = pd.DataFrame(
+        {"value": [3000.0] * 2}, index=pd.date_range(hourstart, periods=2, freq="s")
+    )
+
+    class FakeInflux:
+        async def dframe_query(self, query):
+            return hour_df if "SELECT *" in query and str(hourstart) in query else {}
+
+    class FakePers:
+        influxdb = FakeInflux()
+
+    est = await powercontroller.estimate_currenthourusage(FakePers())
+    assert est == 3000
+
+
 @pytest.mark.asyncio
 async def test_estimate_currenthourusage_for_real():
     """Assert that the current/live usage for the house is estimatable

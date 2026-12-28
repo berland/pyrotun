@@ -24,25 +24,29 @@ dependencies = [
     "geopy",
     "gpxpy",
     "fastapi",
-    # habapp er no-go for elvcat
     "holidays",
     "isodate",
     "lxml",
+    "mashumaro",
     "metpy",
     "networkx",
     "numpy",
     "paho-mqtt",
     "pandas",
+    "pvlib",
     "pygeohash",
     "pylunar",
     "python-dotenv",
     "python-openhab",
+    "python-socketio[asyncio_client]<5.0",  # homely server needs the old protocol
     "pytibber",
     "pyyaml",
     "requests",
     "scikit-learn",
+    "seaborn",
     "skodaconnect",
     "smappy",
+    "statsmodels",
     "uvicorn",
     "watchfiles",
 ]
@@ -105,6 +109,7 @@ ignore = [
   "PLR0912", # too many branches
   "PLR0913", # too many arguments in function def
   "PLR0915", # too many statements
+  "PLR0917", # too many positional arguments
   "PLW0602", # global statement
   "PLW0603", # global statement
 ]

@@ -9,6 +9,7 @@ from asyncio at regular intervals (similar to crontab)
 import asyncio
 import datetime
 import json
+import math
 import os
 import traceback
 from pathlib import Path
@@ -22,6 +23,7 @@ import pyrotun
 import pyrotun.connections.hass
 import pyrotun.connections.homely
 import pyrotun.connections.openhab
+import pyrotun.connections.polar_token_manager
 import pyrotun.connections.smappee
 import pyrotun.connections.solis
 import pyrotun.connections.tibber
@@ -30,6 +32,7 @@ import pyrotun.dataspike_remover
 # import pyrotun.discord
 # import pyrotun.disruptive
 import pyrotun.exercise_analyzer
+import pyrotun.exercise_archive
 import pyrotun.exercise_uploader
 import pyrotun.floors
 import pyrotun.hasslink
@@ -43,9 +46,11 @@ import pyrotun.pollskoda
 import pyrotun.pollsmappee
 import pyrotun.pollsolis
 import pyrotun.polltibber
+import pyrotun.pollzaptec
 import pyrotun.poweranalysis
 import pyrotun.powercontroller
 import pyrotun.powermodels
+import pyrotun.update_polar_nightly
 import pyrotun.vent_calculations
 import pyrotun.yrmelding
 
@@ -55,11 +60,13 @@ EVERY_SECOND = "* * * * * *"
 EVERY_4_SECOND = "* * * * * */4"
 EVERY_10_SECOND = "* * * * * */10"
 EVERY_15_SECOND = "* * * * * */15"
+EVERY_30_SECOND = "* * * * * */30"
 EVERY_MINUTE = "* * * * *"
 EVERY_5_MINUTE = "*/5 * * * *"
 EVERY_8_MINUTE = "*/8 * * * *"
 EVERY_15_MINUTE = "*/15 * * * *"
 EVERY_HOUR = "0 * * * *"
+EVERY_3_HOUR = "23 */3 * * *"
 EVERY_DAY = "0 0 * * *"
 EVERY_MIDNIGHT = EVERY_DAY
 
@@ -90,7 +97,7 @@ def global_exception_handler(loop, context):
     global PUSHED_EXCEPTIONS
     exc = context.get("exception")
 
-    logger.exception(f"Caught exception and sending it to pushover {exc}", exc_info=exc)
+    logger.error(f"Caught exception and sending it to pushover {exc}", exc_info=exc)
 
     if exc:
         tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -201,7 +208,7 @@ def setup_crontabs(pers):
             os.getenv("UNIFI_RTSP"),
             "-vframes",
             "1",
-            "/etc/openhab/html/garagecamera.png",
+            "/var/www/html/webcam/garagecamera.png",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -211,7 +218,7 @@ def setup_crontabs(pers):
             logger.error(stdout_data.decode())
             logger.error(stderr_data.decode())
 
-    @aiocron.crontab(EVERY_10_SECOND)
+    @aiocron.crontab(EVERY_30_SECOND)
     async def poll_homely():
         logger.info(" ** Polling Homely")
         await pyrotun.pollhomely.amain(pers)
@@ -238,6 +245,12 @@ def setup_crontabs(pers):
         await asyncio.sleep(2)
         logger.info(" ** Pollsolis")
         await pyrotun.pollsolis.post_solisdata_to_openhab(pers)
+
+    @aiocron.crontab(EVERY_MINUTE)
+    async def pollzaptec():
+        await asyncio.sleep(4)
+        logger.info(" ** Pollzaptec")
+        await pyrotun.pollzaptec.post_zaptecdata_to_openhab(pers)
 
     # @aiocron.crontab(EVERY_5_MINUTE)
     async def pollsmappe():
@@ -275,7 +288,8 @@ def setup_crontabs(pers):
     @aiocron.crontab(EVERY_MINUTE)
     async def update_thishour_powerestimate():
         estimate = await pyrotun.powercontroller.estimate_currenthourusage(pers)
-        await pers.openhab.set_item("EstimatedKWh_thishour", estimate)
+        if not math.isnan(estimate):
+            await pers.openhab.set_item("EstimatedKWh_thishour", estimate)
 
     #    @aiocron.crontab(EVERY_MINUTE)
     #    async def turn_off_if_overshooting_powerusage():
@@ -315,6 +329,13 @@ def setup_crontabs(pers):
         logger.info(" ** Yrmelding")
         await pyrotun.yrmelding.main(pers)
 
+    @aiocron.crontab(EVERY_MINUTE)
+    async def solcellemaksprediksjon():
+        logger.info(" ** Prediker maks solcelleproduksjon")
+        maks_prod = pers.powermodels.predict_solarwatt_by_timestamp()
+        if maks_prod is not None:
+            await pers.openhab.set_item("SolcelleMaksprediksjon", maks_prod)
+
     # @aiocron.crontab(EVERY_DAY)
     # async def sunheatingmodel():
     #     logger.info(" ** sunheating model")
@@ -332,10 +353,40 @@ def setup_crontabs(pers):
         logger.info(" ** Polar dumper")
         pyrotun.polar_dump.main()
 
+    @aiocron.crontab(EVERY_DAY)
+    async def archive_old_exercises():
+        logger.info(" ** Archiving old exercises")
+        await asyncio.to_thread(pyrotun.exercise_archive.archive_old)
+
+    @aiocron.crontab(EVERY_3_HOUR)
+    async def get_polar_nightly():
+        await _update_polar_nightly()
+
     @aiocron.crontab(EVERY_15_MINUTE)
     async def spikes():
         logger.info(" ** Dataspike remover")
         await pyrotun.dataspike_remover.main(pers, readonly=False)
+
+
+async def _update_polar_nightly():
+    logger.info("Fetching polar nightly data")
+    token_manager = pyrotun.connections.polar_token_manager.PolarTokenManager(
+        client_id=os.getenv("POLAR_V4_CLIENT_ID"),
+        client_secret=os.getenv("POLAR_V4_CLIENT_SECRET"),
+        token_file=Path("/home/berland/.polar_tokens.json"),
+    )
+    logger.info("We have a token manager")
+    polar_dir = Path("/home/berland/polar_dump")
+    result = await pyrotun.update_polar_nightly.update_polar_nightly_store(
+        manager=token_manager,
+        csv_path=polar_dir / "polar_nightly.csv",
+        sqlite_path=polar_dir / "polar_nightly.db",
+        events_csv=polar_dir / "events.csv",
+        periods_csv=polar_dir / "periods.csv",
+    )
+    logger.info("Polar nightly update complete")
+    for key, value in result.items():
+        logger.info(f"polar_nightly - {key}: {value}")
 
 
 async def at_startup(pers) -> List[Any]:
@@ -345,6 +396,7 @@ async def at_startup(pers) -> List[Any]:
     # Keep a strong reference to each task we construct, in
     # order to avoid them being garbage collected before completion:
     tasks = []
+    tasks.append(asyncio.create_task(_update_polar_nightly()))
     tasks.append(
         asyncio.create_task(pyrotun.dataspike_remover.main(pers, readonly=False))
     )
@@ -368,7 +420,7 @@ async def at_startup(pers) -> List[Any]:
     # tasks.append(asyncio.create_task(pyrotun.waterheater.controller(pers)))
     tasks.append(asyncio.create_task(pyrotun.yrmelding.main(pers)))
     tasks.append(asyncio.create_task(pyrotun.helligdager.main(pers)))
-    # tasks.append(asyncio.create_task(pyrotun.pollhomely.supervise_websocket(pers)))
+    tasks.append(asyncio.create_task(pyrotun.pollhomely.supervise_websocket(pers)))
 
     return tasks
 
