@@ -24,6 +24,19 @@ BASE_URL = f"https://{SERVER}/homely/"
 CONFIG_FILE = "homelyopenhab.yml"
 
 
+async def _retry_delay(response, attempt: int) -> float:
+    """Seconds to wait after a 429. The server states it every time and it
+    varies, so read it from this response (Retry-After header or the message
+    "Retry after 18s."), and only back off exponentially if it is missing."""
+    header = response.headers.get("Retry-After")
+    if header and header.isdigit():
+        return int(header) + 1
+    match = re.search(r"Retry after (\d+)s", await response.text())
+    if match:
+        return int(match.group(1)) + 1
+    return 5 * 2**attempt
+
+
 class HomelyConnection:
     def __init__(self, websession=None, message_handler: Optional[Awaitable] = None):
         self.websession = websession
@@ -130,16 +143,14 @@ class HomelyConnection:
             await asyncio.sleep(0.1)
         while response is None or response.status == 401:
             for location_id in self.location_ids:
-                for _ in range(3):
+                for attempt in range(3):
                     response = await self.websession.get(
                         BASE_URL + f"home/{location_id}",
                         headers={"Authorization": f"Bearer {self.access_token}"},
                     )
                     if response.status != 429:
                         break
-                    # The message says "Retry after 18s."
-                    match = re.search(r"Retry after (\d+)s", await response.text())
-                    delay = int(match.group(1)) + 1 if match else 20
+                    delay = await _retry_delay(response, attempt)
                     logger.warning(f"Homely rate limit, retrying in {delay}s")
                     await asyncio.sleep(delay)
                 if response.status == 429:
