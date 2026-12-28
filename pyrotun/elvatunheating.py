@@ -58,18 +58,20 @@ class ElvatunHeating:
         assert self.pers.openhab is not None
 
         currenttemp = await self.pers.openhab.get_item(SENSOR_ITEM, datatype=float)
-        currenttemp = round(currenttemp * 2) / 2
-
-        currentsetpoint = await self.pers.openhab.get_item(
-            SETPOINT_ITEM, datatype=float
-        )
-        logger.info(f"Current setpoint is {currentsetpoint}")
         if currenttemp is None:
             logger.warning(
                 f"Setpoint set to {MINIMUM_TEMPERATURE}, "
                 "no knowledge of current temperature"
             )
             return MINIMUM_TEMPERATURE
+        currenttemp = round(currenttemp * 2) / 2
+
+        # The optimized setpoint is NULL until this controller has written it
+        # once (and again after expiry), then start from the current temperature.
+        currentsetpoint = await self.pers.openhab.get_item(
+            SETPOINT_ITEM, datatype=float, backupvalue=currenttemp
+        )
+        logger.info(f"Current setpoint is {currentsetpoint}")
 
         prices_df = await self.pers.tibber.get_prices()
         prices_df = prices_df.copy()
