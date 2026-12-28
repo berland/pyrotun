@@ -91,16 +91,17 @@
   openhab_item: Sensor_BakdorVerksted_temperatur
   featurepath: temperature/states/temperature/value
 
-# Elvatunet (location must be contained in the Homely location name)
+# Elvatunet (location must be contained in the Homely location name).
+# The openhab_item names are those on the Elvatunet openHAB instance.
 - name: Røyksensor loft
   location: Elvatunet
-  openhab_item: Sensor_Loftsstue_Elvatunet_temperatur
+  openhab_item: Sensor_Loftsstue_temperatur
   featurepath: temperature/states/temperature/value
 - name: Røyksensor stue
   location: Elvatunet
-  openhab_item: Sensor_Stue_Elvatunet_temperatur
+  openhab_item: Sensor_Stue_temperatur
   featurepath: temperature/states/temperature/value
 - name: Røyksensor gang
   location: Elvatunet
-  openhab_item: Sensor_Gang_Elvatunet_temperatur
+  openhab_item: Sensor_Gang_temperatur
   featurepath: temperature/states/temperature/value

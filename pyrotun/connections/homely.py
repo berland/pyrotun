@@ -23,6 +23,10 @@ SERVER = "sdk.iotiliti.cloud"
 BASE_URL = f"https://{SERVER}/homely/"
 CONFIG_FILE = "homelyopenhab.yml"
 
+# The Homely account has several locations, each openHAB instance only
+# handles the one whose name contains this string (set HOMELY_LOCATION in .env)
+DEFAULT_LOCATION = "Råtun 40"
+
 
 async def _retry_delay(response, attempt: int) -> float:
     """Seconds to wait after a 429. The server states it every time and it
@@ -45,6 +49,8 @@ class HomelyConnection:
         self.refresh_token = None
         self.location_ids: Optional[List[str]] = None
         self.location_names: dict = {}
+        self.location_filter: str = os.getenv("HOMELY_LOCATION", DEFAULT_LOCATION)
+        self.device_names: dict = {}  # device id -> name, filled when polling
 
         self.config = None  # Defines the link to OpenHAB
 
@@ -135,14 +141,31 @@ class HomelyConnection:
                 for location in locations
             }
 
+    def my_location_ids(self) -> List[str]:
+        """Location ids for the location this instance is responsible for"""
+        ids = [
+            location_id
+            for location_id in self.location_ids or []
+            if self.location_filter.casefold()
+            in self.location_names.get(location_id, "").casefold()
+        ]
+        if not ids:
+            logger.error(
+                f"No homely location contains {self.location_filter!r}, "
+                f"available: {list(self.location_names.values())}"
+            )
+        return ids
+
     async def get_data(self) -> List[dict]:
         logger.info("Polling for all homely data...")
         response = None
         data = []
         while self.location_ids is None:
             await asyncio.sleep(0.1)
+        if not self.my_location_ids():
+            return []
         while response is None or response.status == 401:
-            for location_id in self.location_ids:
+            for location_id in self.my_location_ids():
                 for attempt in range(3):
                     response = await self.websession.get(
                         BASE_URL + f"home/{location_id}",
@@ -183,7 +206,7 @@ class HomelyConnection:
 
         lost = asyncio.Event()
         clients = []
-        for location_id in self.location_ids:
+        for location_id in self.my_location_ids():
             sio = socketio.AsyncClient(reconnection=False)
 
             @sio.event

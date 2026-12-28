@@ -42,6 +42,7 @@ EVERY_4_SECOND = "* * * * * */4"
 EVERY_10_SECOND = "* * * * * */10"
 EVERY_15_SECOND = "* * * * * */15"
 EVERY_MINUTE = "* * * * *"
+EVERY_2_MINUTE = "*/2 * * * *"
 EVERY_5_MINUTE = "*/5 * * * *"
 EVERY_8_MINUTE = "*/8 * * * *"
 EVERY_15_MINUTE = "*/15 * * * *"
@@ -69,10 +70,10 @@ def setup_crontabs(pers):
 
     Requires the persistence object to be initialized."""
 
-    # @aiocron.crontab(EVERY_10_SECOND)
-    # async def poll_homely():
-    #    logger.info(" ** Polling Homely")
-    #    await pyrotun.pollhomely.amain(pers)
+    @aiocron.crontab(EVERY_2_MINUTE)
+    async def poll_homely():
+        logger.info(" ** Polling Homely")
+        await pyrotun.pollhomely.amain(pers)
 
     @aiocron.crontab(EVERY_HOUR)
     async def optimize_heating_setpoint():
@@ -171,6 +172,8 @@ async def at_startup(pers) -> List[Any]:
     tasks.append(asyncio.create_task(pyrotun.polltibber.main(pers)))
 
     tasks.append(asyncio.create_task(pyrotun.yrmelding.main(pers)))
+    tasks.append(asyncio.create_task(pyrotun.pollhomely.amain(pers)))
+    tasks.append(asyncio.create_task(pyrotun.pollhomely.supervise_websocket(pers)))
 
     return tasks
 

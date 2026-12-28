@@ -102,10 +102,18 @@ async def supervise_websocket(pers, dryrun=False):
 async def update_openhab_from_websocket_message(pers, data):
     if data["type"] == "device-state-changed":
         # A device may link to multiple openhab items.
+        device_id = data["data"]["deviceId"]
+        device_name = pers.homely.device_names.get(device_id)
         oh_items = [
             conf_item
             for conf_item in pers.homely.config
-            if conf_item.get("id") == data["data"]["deviceId"]
+            if conf_item.get("id") == device_id
+            or (
+                not conf_item.get("id")
+                and device_name is not None
+                and conf_item["name"].strip() == device_name
+                and _in_location(conf_item, pers.homely.location_filter)
+            )
         ]
         for change in data["data"]["changes"]:
             oh_item = [
@@ -161,6 +169,8 @@ async def update_openhab(pers, data):
         if conf_item.get("location", ALARM_LOCATION_NAME).casefold()
         in location_name.casefold()
     ]
+    for device in data["devices"]:
+        pers.homely.device_names[device["id"]] = device["name"].strip()
     matched_devices = {}  # index in config -> homely device
     for ix, conf_item in enumerate(config):
         for device in data["devices"]:
@@ -202,6 +212,13 @@ async def update_openhab(pers, data):
                 f"Could not update {conf_item['openhab_item']} "
                 f"from {item_dict['name']}: {err!r}"
             )
+
+
+def _in_location(conf_item: dict, location_filter: str) -> bool:
+    location = conf_item.get("location", ALARM_LOCATION_NAME).casefold()
+    return location in location_filter.casefold() or (
+        location_filter.casefold() in location
+    )
 
 
 def _same_device(conf_item: dict, device: dict) -> bool:
