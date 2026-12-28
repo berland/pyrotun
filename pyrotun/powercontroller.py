@@ -576,7 +576,6 @@ async def amain(
             await pers.aclose()
         return
     if socket.gethostname() == "elvcat":
-        await pers.openhab.set_item("EstimatedWh_thishour", est)
         return
     powerload_df: pd.DataFrame = await get_powerloads(pers)
 

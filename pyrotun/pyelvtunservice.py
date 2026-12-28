@@ -140,7 +140,7 @@ def setup_crontabs(pers):
     async def update_thishour_powerestimate():
         estimate = await pyrotun.powercontroller.estimate_currenthourusage(pers)
         if not math.isnan(estimate):
-            await pers.openhab.set_item("EstimatedKWh_thishour", estimate)
+            await pers.openhab.set_item("EstimatedWh_thishour", estimate)
 
     @aiocron.crontab(EVERY_HOUR)
     async def update_thismonth_nettleie():
