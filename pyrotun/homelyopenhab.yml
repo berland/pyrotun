@@ -44,10 +44,12 @@
 - name: Bevegelse gjesterom
   openhab_item: Sensor_Gjesterom_taktemperatur_homely
   featurepath: temperature/states/temperature/value
+  id: 93813c4b-b7ae-40e8-9810-8a25037387f2
 - name: Bevegelse gjesterom
   openhab_item: Sensor_Gjesterom_bevegelse_raw
   featurepath: alarm/states/alarm/value
   type: bool
+  id: 93813c4b-b7ae-40e8-9810-8a25037387f2
 
 - name: Bevegelse stue
   openhab_item: Sensor_Stue_taktemperatur_homely

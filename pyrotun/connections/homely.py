@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import pprint
+import re
 from pathlib import Path
 from typing import Awaitable, List, Optional
 
@@ -129,11 +130,21 @@ class HomelyConnection:
             await asyncio.sleep(0.1)
         while response is None or response.status == 401:
             for location_id in self.location_ids:
-                response = await self.websession.get(
-                    BASE_URL + f"home/{location_id}",
-                    headers={"Authorization": f"Bearer {self.access_token}"},
-                )
-                if response.status == 401:
+                for _ in range(3):
+                    response = await self.websession.get(
+                        BASE_URL + f"home/{location_id}",
+                        headers={"Authorization": f"Bearer {self.access_token}"},
+                    )
+                    if response.status != 429:
+                        break
+                    # The message says "Retry after 18s."
+                    match = re.search(r"Retry after (\d+)s", await response.text())
+                    delay = int(match.group(1)) + 1 if match else 20
+                    logger.warning(f"Homely rate limit, retrying in {delay}s")
+                    await asyncio.sleep(delay)
+                if response.status == 429:
+                    logger.error(f"Homely rate limit for location {location_id}")
+                elif response.status == 401:
                     logger.info("Need to reauthenticate with homely")
                     await asyncio.sleep(1)
                     await self.acquire_token()
