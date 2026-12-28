@@ -37,6 +37,8 @@ import pyrotun.yrmelding
 
 logger = pyrotun.getLogger(__name__)
 
+HOMELY_LOCATION = "Elvatunet"
+
 EVERY_SECOND = "* * * * * *"
 EVERY_4_SECOND = "* * * * * */4"
 EVERY_10_SECOND = "* * * * * */10"
@@ -188,6 +190,8 @@ async def main():
     await pers.ainit(
         requested=["openhab", "influxdb", "tibber", "homely", "yr", "elvatunheating"]
     )
+
+    pers.homely.location_filter = HOMELY_LOCATION
 
     startup_tasks = await at_startup(pers)
     assert startup_tasks

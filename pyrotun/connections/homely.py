@@ -24,7 +24,7 @@ BASE_URL = f"https://{SERVER}/homely/"
 CONFIG_FILE = "homelyopenhab.yml"
 
 # The Homely account has several locations, each openHAB instance only
-# handles the one whose name contains this string (set HOMELY_LOCATION in .env)
+# handles the one whose name contains this string (default below, overridden by the service)
 DEFAULT_LOCATION = "Råtun 40"
 
 
@@ -49,7 +49,7 @@ class HomelyConnection:
         self.refresh_token = None
         self.location_ids: Optional[List[str]] = None
         self.location_names: dict = {}
-        self.location_filter: str = os.getenv("HOMELY_LOCATION", DEFAULT_LOCATION)
+        self.location_filter: str = DEFAULT_LOCATION
         self.device_names: dict = {}  # device id -> name, filled when polling
 
         self.config = None  # Defines the link to OpenHAB
