@@ -38,15 +38,24 @@ class OpenHABConnection:
             if datatype is str:
                 if "state" not in resp:
                     raise KeyError(f"{item_name} not found in response {resp}")
-                return resp["state"]
+                return self._without_unit(resp)
             elif datatype is float:
                 try:
-                    return float(resp["state"])
+                    return float(self._without_unit(resp))
                 except ValueError:
                     logger.error(f"{item_name} was UNDEF")
                     return backupvalue
             elif datatype is bool:
                 return resp["state"] == "ON"
+
+    @staticmethod
+    def _without_unit(resp):
+        """Items typed as Number:<Dimension> return states like "21.3 °C".
+        Callers expect the plain number, as for untyped Number items."""
+        state = resp["state"]
+        if str(resp.get("type", "")).startswith("Number:"):
+            return state.split(" ")[0]
+        return state
 
     async def set_item(
         self, item_names, new_state, log=None, method="post", send_no_change=True
