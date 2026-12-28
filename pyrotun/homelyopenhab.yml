@@ -1,6 +1,12 @@
 - name: Varmesensor verksted
   openhab_item: Sensor_Verksted_taktemperatur_brannvarsler
   featurepath: temperature/states/temperature/value
+  id: 61d42274-9cab-485c-b028-8c34039381ca
+- name: Varmesensor verksted
+  openhab_item: Sensor_Verksted_brann
+  featurepath: alarm/states/fire/value
+  type: bool
+  id: 61d42274-9cab-485c-b028-8c34039381ca
 - name: Røyksensor gang oppe
   openhab_item: Sensor_Gangoppe_taktemperatur_brannvarsler
   featurepath: temperature/states/temperature/value
@@ -24,12 +30,12 @@
 - name: Røyksensor gjesterom
   openhab_item: Sensor_Gjesterom_taktemperatur_brannvarsler
   featurepath: temperature/states/temperature/value
-  id: faa
+  id: 69fd69f8-9d51-446f-9da1-7b9ca084588f
 - name: Røyksensor gjesterom
   openhab_item: Sensor_Gjesterom_brann
   featurepath: alarm/states/fire/value
   type: bool
-  id: faa
+  id: 69fd69f8-9d51-446f-9da1-7b9ca084588f
 
 - name: Bevegelse gang nede
   openhab_item: Sensor_Gangnede_taktemperatur_homely
@@ -97,11 +103,26 @@
   location: Elvatunet
   openhab_item: Sensor_Loftsstue_temperatur
   featurepath: temperature/states/temperature/value
+- name: Røyksensor loft
+  location: Elvatunet
+  openhab_item: Sensor_Loftsstue_brann
+  featurepath: alarm/states/fire/value
+  type: bool
 - name: Røyksensor stue
   location: Elvatunet
   openhab_item: Sensor_Stue_temperatur
   featurepath: temperature/states/temperature/value
+- name: Røyksensor stue
+  location: Elvatunet
+  openhab_item: Sensor_Stue_brann
+  featurepath: alarm/states/fire/value
+  type: bool
 - name: Røyksensor gang
   location: Elvatunet
   openhab_item: Sensor_Gang_temperatur
   featurepath: temperature/states/temperature/value
+- name: Røyksensor gang
+  location: Elvatunet
+  openhab_item: Sensor_Gang_brann
+  featurepath: alarm/states/fire/value
+  type: bool
