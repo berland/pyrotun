@@ -56,8 +56,8 @@ async def amain(pers=None, dryrun=False, debug=False, do_websocket=False):
                 await update_openhab(PERS, location_data)
             except KeyError as err:
                 logger.error(
-                    "There is no key data in what came from homely, "
-                    f"look: {location_data}, got error {err}"
+                    f"Could not update openHAB from homely location "
+                    f"{location_data.get('name')!r}: {err!r}"
                 )
     if do_websocket:
         websocket_supervisor = asyncio.create_task(
@@ -184,18 +184,24 @@ async def update_openhab(pers, data):
         if ix not in matched_devices:
             continue
         item_dict = matched_devices[ix]
-        value = fold("features/" + conf_item["featurepath"], item_dict)
-        if value is None:
-            logger.warning(
-                f"{item_dict['name']} was None for path {conf_item['featurepath']}"
+        try:
+            value = fold("features/" + conf_item["featurepath"], item_dict)
+            if value is None:
+                logger.warning(
+                    f"{item_dict['name']} was None for path {conf_item['featurepath']}"
+                )
+                continue
+
+            oh_value, method = to_openhab_value(conf_item, value)
+
+            await set_item_logged(
+                pers, "polling", conf_item["openhab_item"], oh_value, method
             )
-            continue
-
-        oh_value, method = to_openhab_value(conf_item, value)
-
-        await set_item_logged(
-            pers, "polling", conf_item["openhab_item"], oh_value, method
-        )
+        except (KeyError, TypeError) as err:
+            logger.error(
+                f"Could not update {conf_item['openhab_item']} "
+                f"from {item_dict['name']}: {err!r}"
+            )
 
 
 def _same_device(conf_item: dict, device: dict) -> bool:
