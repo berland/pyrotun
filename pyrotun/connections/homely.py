@@ -28,6 +28,12 @@ CONFIG_FILE = "homelyopenhab.yml"
 DEFAULT_LOCATION = "Råtun 40"
 
 
+def _first_word(name: str) -> str:
+    """Locations are matched on their first word, ignoring e.g. house number"""
+    words = name.casefold().split()
+    return words[0] if words else ""
+
+
 async def _retry_delay(response, attempt: int) -> float:
     """Seconds to wait after a 429. The server states it every time and it
     varies, so read it from this response (Retry-After header or the message
@@ -146,8 +152,8 @@ class HomelyConnection:
         ids = [
             location_id
             for location_id in self.location_ids or []
-            if self.location_filter.casefold()
-            in self.location_names.get(location_id, "").casefold()
+            if _first_word(self.location_filter)
+            == _first_word(self.location_names.get(location_id, ""))
         ]
         if not ids:
             logger.error(
