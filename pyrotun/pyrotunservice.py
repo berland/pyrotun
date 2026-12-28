@@ -37,6 +37,7 @@ import pyrotun.floors
 import pyrotun.hasslink
 import pyrotun.helligdager
 import pyrotun.houseshadow
+import pyrotun.nrknyheter
 import pyrotun.persist
 import pyrotun.polar_dump
 import pyrotun.pollhomely
@@ -222,6 +223,14 @@ def setup_crontabs(pers):
     async def helligdager():
         logger.info(" ** Helligdager")
         await pyrotun.helligdager.main(pers)
+
+    @aiocron.crontab("0 6 * * *")
+    async def nrknyheter():
+        logger.info(" ** Tar opp NRK Nyheter")
+        try:
+            await pyrotun.nrknyheter.main(pers)
+        except Exception as err:  # noqa: BLE001
+            logger.error(f"Opptak av NRK Nyheter feilet: {err}")
 
     @aiocron.crontab(EVERY_15_MINUTE)
     async def polltibber():
