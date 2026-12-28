@@ -61,6 +61,7 @@ EVERY_10_SECOND = "* * * * * */10"
 EVERY_15_SECOND = "* * * * * */15"
 EVERY_30_SECOND = "* * * * * */30"
 EVERY_MINUTE = "* * * * *"
+EVERY_2_MINUTE = "*/2 * * * *"
 EVERY_5_MINUTE = "*/5 * * * *"
 EVERY_8_MINUTE = "*/8 * * * *"
 EVERY_15_MINUTE = "*/15 * * * *"
@@ -165,7 +166,7 @@ def setup_crontabs(pers):
             logger.error(stdout_data.decode())
             logger.error(stderr_data.decode())
 
-    @aiocron.crontab(EVERY_30_SECOND)
+    @aiocron.crontab(EVERY_2_MINUTE)
     async def poll_homely():
         logger.info(" ** Polling Homely")
         await pyrotun.pollhomely.amain(pers)
