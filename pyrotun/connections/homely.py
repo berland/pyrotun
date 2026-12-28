@@ -24,7 +24,7 @@ BASE_URL = f"https://{SERVER}/homely/"
 CONFIG_FILE = "homelyopenhab.yml"
 
 # The Homely account has several locations, each openHAB instance only
-# handles the one whose name contains this string (default below, overridden by the service)
+# handles the one whose name contains this string (the cabin service overrides it)
 DEFAULT_LOCATION = "Råtun 40"
 
 
