@@ -154,14 +154,16 @@ async def amain(pers=None, debug=False):
                 if response.status == 200:
                     data = await response.json()
                     address = data["address"]
-                    country = ""
-                    if address["country"] not in ["Norge", "Norway"]:
-                        country = f", {address['country']}"
+                    parts = [
+                        address.get("road", ""),
+                        address.get("neighbourhood", address.get("town", "")),
+                        address.get("county", ""),
+                    ]
+                    if address.get("country") not in ["Norge", "Norway"]:
+                        parts.append(address.get("country", ""))
                     await pers.openhab.set_item(
                         "EnyaqPositionHumanreadable",
-                        f"{address.get('road', '')}, "
-                        f"{address.get('neighbourhood', address.get('town', ''))}, "
-                        f"{address['county']}{country}",
+                        ", ".join(part for part in parts if part),
                         log=True,
                     )
                 else:
