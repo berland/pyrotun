@@ -14,6 +14,7 @@ from typing import Any, List
 
 import aiocron
 import dotenv
+import numpy as np
 import requests
 from requests.auth import HTTPBasicAuth
 
@@ -103,10 +104,8 @@ def setup_crontabs(pers):
             "WattPrOutsidedifference",
             pers.elvatunheating.powerusagemodel["powermodel"].coef_[0][1],
         )
-        await pers.openhab.set_item(
-            "WattEquilibrium",
-            pers.elvatunheating.powerusagemodel["powermodel"].intercept_[0],
-        )
+        intercept = pers.elvatunheating.powerusagemodel["powermodel"].intercept_
+        await pers.openhab.set_item("WattEquilibrium", float(np.ravel(intercept)[0]))
 
     @aiocron.crontab(EVERY_HOUR)
     async def update_public_ip():
