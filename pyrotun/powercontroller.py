@@ -27,7 +27,9 @@ logger = pyrotun.getLogger(__name__)
 CURRENT_POWER_ITEM = "AMSpower"
 FALLBACK_POWER_ITEM = None  # Summed known loads, used when live power is missing
 FALLBACK_UNMONITORED_WATT = 300  # Same offset as effekt.py in openhab-elv
-LIVE_MAX_GAP_SECONDS = 30  # Live power older than this is regarded as missing
+# Live power is written to Influx every ~10 s, but only on change, so identical
+# consecutive values leave short gaps that are not outages.
+LIVE_MAX_GAP_SECONDS = 90
 
 match socket.gethostname():
     case "raaserv":
@@ -363,9 +365,10 @@ async def estimate_currenthourusage(pers) -> float:
     recent_live = _value_series(recent_df)
 
     if FALLBACK_POWER_ITEM is not None:
+        earliest = min(lasthour, recent_start)
         fallback_df = await pers.influxdb.dframe_query(
             f"SELECT * FROM {FALLBACK_POWER_ITEM} "
-            f"WHERE time > '{min(lasthour, recent_start)}'"
+            f"WHERE time > '{earliest - datetime.timedelta(hours=1)}'"
         )
         fallback = _value_series(fallback_df) + FALLBACK_UNMONITORED_WATT
         now = _utcnow_naive()
@@ -415,7 +418,10 @@ def _fill_live_gaps(
         )
     if fallback.empty:
         return live_s.dropna()
-    fallback_s = fallback.resample("s").mean().reindex(index).ffill().bfill()
+    # Persisted on change only: carry the last value from before the window
+    fallback_s = fallback.resample("s").mean().ffill()
+    fallback_s = fallback_s.reindex(fallback_s.index.union(index)).ffill()
+    fallback_s = fallback_s.reindex(index).bfill()
     return live_s.fillna(fallback_s).dropna()
 
 

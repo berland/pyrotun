@@ -125,9 +125,20 @@ def test_fill_live_gaps_uses_fallback_history():
     filled = powercontroller._fill_live_gaps(live, fallback, start, end)
     assert filled[start + pd.Timedelta(seconds=10)] == 1000
     # Held for a limited time, then fallback as it varied historically
-    assert filled[start + pd.Timedelta(minutes=2)] == 500
+    assert filled[start + pd.Timedelta(minutes=3)] == 500
     assert filled[start + pd.Timedelta(minutes=8)] == 900
     assert len(filled) == 601
+
+
+def test_fill_live_gaps_carries_fallback_from_before_window():
+    start = pd.Timestamp("2024-01-01 10:00:00")
+    live = pd.Series(dtype=float)
+    fallback = pd.Series([700.0], index=[start - pd.Timedelta(minutes=30)])
+    filled = powercontroller._fill_live_gaps(
+        live, fallback, start, start + pd.Timedelta(seconds=30)
+    )
+    assert len(filled) == 31
+    assert (filled == 700).all()
 
 
 @pytest.mark.asyncio
