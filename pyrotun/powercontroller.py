@@ -25,6 +25,9 @@ from pyrotun import persist
 logger = pyrotun.getLogger(__name__)
 
 CURRENT_POWER_ITEM = "AMSpower"
+FALLBACK_POWER_ITEM = None  # Summed known loads, used when live power is missing
+FALLBACK_UNMONITORED_WATT = 300  # Same offset as effekt.py in openhab-elv
+LIVE_MAX_GAP_SECONDS = 30  # Live power older than this is regarded as missing
 
 match socket.gethostname():
     case "raaserv":
@@ -33,6 +36,7 @@ match socket.gethostname():
     case "elvcat":
         CUMULATIVE_WH_ITEM = "TibberAPITotalConsumption"
         CURRENT_POWER_ITEM = "TibberAPILivePower"
+        FALLBACK_POWER_ITEM = "KnownPowerusage"
 
 HOURUSAGE_ESTIMATE_ITEM = "WattHourEstimate"
 POWER_FOR_EFFEKTTRINN = "NettleieWatt"
@@ -349,28 +353,70 @@ async def estimate_currenthourusage(pers) -> float:
         minutes=RECENT_POWER_WINDOW_MINUTES
     )
 
-    query = f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{lasthour}'"
+    lasthour_df = await pers.influxdb.dframe_query(
+        f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{lasthour}'"
+    )
+    recent_df = await pers.influxdb.dframe_query(
+        f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{recent_start}'"
+    )
+    lasthour_live = _value_series(lasthour_df)
+    recent_live = _value_series(recent_df)
 
-    lasthour_df = await pers.influxdb.dframe_query(query)
-    if "value" not in lasthour_df:
+    if FALLBACK_POWER_ITEM is not None:
+        fallback_df = await pers.influxdb.dframe_query(
+            f"SELECT * FROM {FALLBACK_POWER_ITEM} "
+            f"WHERE time > '{min(lasthour, recent_start)}'"
+        )
+        fallback = _value_series(fallback_df) + FALLBACK_UNMONITORED_WATT
+        now = _utcnow_naive()
+        lasthour_series = _fill_live_gaps(lasthour_live, fallback, lasthour, now)
+        recent_series = _fill_live_gaps(recent_live, fallback, recent_start, now)
+    else:
+        lasthour_series, recent_series = lasthour_live, recent_live
+
+    if lasthour_series.empty:
         # Happens around midnight
         return np.nan
 
-    # Use an exponentially weighted recent level for extrapolation:
-    recent_df: pd.DataFrame = await pers.influxdb.dframe_query(
-        f"SELECT * FROM {CURRENT_POWER_ITEM} WHERE time > '{recent_start}'"
-    )
-    if isinstance(recent_df, dict) or "value" not in recent_df or recent_df.empty:
+    if recent_series.empty:
         # No recent data, maybe a hiatus in the live data. The latest known
         # value this hour is the best guess for the current level.
-        recent_level = float(lasthour_df["value"].iloc[-1])
+        recent_level = float(lasthour_series.iloc[-1])
         logger.warning(
             f"No recent power data, extrapolating from last value {recent_level}"
         )
     else:
-        recent_level = _recent_power_level(recent_df["value"])
+        recent_level = _recent_power_level(recent_series)
 
-    return _estimate_currenthourusage(lasthour_df["value"], recent_level)
+    return _estimate_currenthourusage(lasthour_series, recent_level)
+
+
+def _value_series(df) -> pd.Series:
+    if isinstance(df, dict) or "value" not in df:
+        return pd.Series(dtype=float)
+    return df["value"]
+
+
+def _fill_live_gaps(
+    live: pd.Series,
+    fallback: pd.Series,
+    start: datetime.datetime,
+    end: datetime.datetime,
+) -> pd.Series:
+    """Per-second power from start to end. Live values are held for at most
+    LIVE_MAX_GAP_SECONDS, after that the fallback series (the known loads as
+    they actually varied) is used for the gaps."""
+    index = pd.date_range(start.replace(microsecond=0), end, freq="s")
+    if live.empty:
+        live_s = pd.Series(np.nan, index=index)
+    else:
+        live_s = (
+            live.resample("s").mean().reindex(index).ffill(limit=LIVE_MAX_GAP_SECONDS)
+        )
+    if fallback.empty:
+        return live_s.dropna()
+    fallback_s = fallback.resample("s").mean().reindex(index).ffill().bfill()
+    return live_s.fillna(fallback_s).dropna()
 
 
 def _recent_power_level(recent_series: pd.Series) -> float:

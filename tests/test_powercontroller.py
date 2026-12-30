@@ -112,6 +112,24 @@ def test_recent_power_level_weights_newest_samples():
     assert powercontroller._recent_power_level(series.iloc[:1]) == 1000
 
 
+def test_fill_live_gaps_uses_fallback_history():
+    start = pd.Timestamp("2024-01-01 10:00:00")
+    live = pd.Series(
+        [1000.0] * 60, index=pd.date_range(start, periods=60, freq="s")
+    )  # live data stops after one minute
+    fallback = pd.Series(
+        [500.0, 900.0],
+        index=[start, start + pd.Timedelta(minutes=5)],
+    )
+    end = start + pd.Timedelta(minutes=10)
+    filled = powercontroller._fill_live_gaps(live, fallback, start, end)
+    assert filled[start + pd.Timedelta(seconds=10)] == 1000
+    # Held for a limited time, then fallback as it varied historically
+    assert filled[start + pd.Timedelta(minutes=2)] == 500
+    assert filled[start + pd.Timedelta(minutes=8)] == 900
+    assert len(filled) == 601
+
+
 @pytest.mark.asyncio
 async def test_estimate_currenthourusage_without_recent_data():
     """With no recent samples, extrapolate from the last known value
