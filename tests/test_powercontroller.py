@@ -112,6 +112,14 @@ def test_recent_power_level_weights_newest_samples():
     assert powercontroller._recent_power_level(series.iloc[:1]) == 1000
 
 
+def test_recent_power_level_plain_mean_without_halflife(monkeypatch):
+    monkeypatch.setattr(powercontroller, "RECENT_POWER_HALFLIFE_MINUTES", None)
+    index = pd.date_range("2024-01-01 10:00:00", periods=300, freq="s")
+    # 4 minutes at 1000W, then 1 minute at 5000W
+    series = pd.Series(index=index, data=[1000] * 240 + [5000] * 60)
+    assert powercontroller._recent_power_level(series) == pytest.approx(1800)
+
+
 def test_fill_live_gaps_uses_fallback_history():
     start = pd.Timestamp("2024-01-01 10:00:00")
     live = pd.Series(

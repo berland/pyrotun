@@ -340,7 +340,9 @@ async def turn(pers, action: str, device: Dict[str, Any], dryrun=False) -> None:
 
 
 RECENT_POWER_WINDOW_MINUTES = 5
-RECENT_POWER_HALFLIFE_MINUTES = 1
+# None gives a plain mean over the window. At Elvatunet short spikes (cooker)
+# should not be extrapolated over the rest of the hour.
+RECENT_POWER_HALFLIFE_MINUTES = None if socket.gethostname() == "elvcat" else 1
 
 
 async def estimate_currenthourusage(pers) -> float:
@@ -432,7 +434,12 @@ def _fill_live_gaps(
 
 def _recent_power_level(recent_series: pd.Series) -> float:
     """Exponentially weighted (time-based) mean of recent power samples, where
-    the newest samples weigh the most."""
+    the newest samples weigh the most. Plain time-weighted mean if no half-life
+    is configured."""
+    if RECENT_POWER_HALFLIFE_MINUTES is None:
+        # Samples are persisted on change only, so weight by time held.
+        held = recent_series.resample("s").mean().ffill()
+        return float(held.mean())
     return float(
         recent_series.ewm(
             halflife=pd.Timedelta(minutes=RECENT_POWER_HALFLIFE_MINUTES),
