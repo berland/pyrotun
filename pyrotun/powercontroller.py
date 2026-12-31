@@ -397,7 +397,12 @@ async def estimate_currenthourusage(pers) -> float:
 def _value_series(df) -> pd.Series:
     if isinstance(df, dict) or "value" not in df:
         return pd.Series(dtype=float)
-    return df["value"]
+    series = df["value"]
+    if series.index.tz is not None:
+        # Influx returns UTC-aware timestamps, but the time grids used for
+        # reindexing are naive UTC. A mismatch silently drops all samples.
+        series = series.tz_convert("UTC").tz_localize(None)
+    return series
 
 
 def _fill_live_gaps(

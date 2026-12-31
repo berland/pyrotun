@@ -141,6 +141,19 @@ def test_fill_live_gaps_carries_fallback_from_before_window():
     assert (filled == 700).all()
 
 
+def test_value_series_strips_timezone_so_live_data_is_kept():
+    start = pd.Timestamp("2024-01-01 10:00:00")
+    index = pd.date_range(start, periods=60, freq="s", tz="UTC")
+    live = powercontroller._value_series(
+        pd.DataFrame({"value": [3000.0] * 60}, index=index)
+    )
+    fallback = pd.Series([500.0], index=[start])
+    filled = powercontroller._fill_live_gaps(
+        live, fallback, start, start + pd.Timedelta(seconds=30)
+    )
+    assert (filled == 3000).all()
+
+
 @pytest.mark.asyncio
 async def test_estimate_currenthourusage_without_recent_data():
     """With no recent samples, extrapolate from the last known value
