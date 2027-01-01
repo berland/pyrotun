@@ -4,6 +4,7 @@ while the Tibber Pulse is still sending. Disabling and enabling the Thing
 makes the binding reconnect."""
 
 import asyncio
+import socket
 import time
 
 import pyrotun
@@ -11,8 +12,14 @@ from pyrotun.errorhandling import send_pushover
 
 logger = pyrotun.getLogger(__name__)
 
-LIVE_ITEM = "AMSpowerImport"  # Linked to the live channel, expires after 30 s
-THING_UID = "tibber:tibberapi:ratun40"
+# LIVE_ITEM is linked to the live channel and expires after 30 s
+match socket.gethostname():
+    case "elvcat":
+        LIVE_ITEM = "TibberAPILivePower"
+        THING_UID = "tibber:tibberapi:elvatunet19"
+    case _:
+        LIVE_ITEM = "AMSpowerImport"
+        THING_UID = "tibber:tibberapi:ratun40"
 UNDEF_MINUTES_BEFORE_KICK = 3
 DISABLED_SECONDS = 5
 VERIFY_SECONDS = 120
