@@ -114,6 +114,38 @@ class OpenHABConnection:
             #     # logger.warning(str(err))
             #     pass
 
+    async def set_thing_enabled(self, uid: str, enabled: bool) -> bool:
+        """Enable or disable a Thing. Unlike items, this needs credentials:
+        OPENHAB_TOKEN (API token) or OPENHAB_USER and OPENHAB_PASSWORD."""
+        headers = {"Content-Type": "text/plain", "Accept": "application/json"}
+        auth = None
+        if os.getenv("OPENHAB_TOKEN"):
+            headers["X-OPENHAB-TOKEN"] = os.environ["OPENHAB_TOKEN"]
+        elif os.getenv("OPENHAB_USER") and os.getenv("OPENHAB_PASSWORD"):
+            auth = aiohttp.BasicAuth(
+                os.environ["OPENHAB_USER"], os.environ["OPENHAB_PASSWORD"]
+            )
+        else:
+            logger.error(
+                "Cannot change Thing %s: set OPENHAB_TOKEN, or OPENHAB_USER "
+                "and OPENHAB_PASSWORD",
+                uid,
+            )
+            return False
+        if self.readonly:
+            logger.info("OpenHAB: Would have set Thing %s enabled=%s", uid, enabled)
+            return True
+        async with self.websession.put(
+            f"{self.openhab_url}/things/{uid}/enable",
+            data="true" if enabled else "false",
+            headers=headers,
+            auth=auth,
+        ) as resp:
+            if resp.status != 200:
+                logger.error("Setting Thing %s enabled=%s gave %s", uid, enabled, resp)
+                return False
+        return True
+
     def sync_get_item(self, item_name):
         return self.client.get_item(item_name).state
 

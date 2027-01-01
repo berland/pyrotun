@@ -49,6 +49,7 @@ import pyrotun.pollzaptec
 import pyrotun.poweranalysis
 import pyrotun.powercontroller
 import pyrotun.powermodels
+import pyrotun.tibberwatchdog
 import pyrotun.update_polar_nightly
 import pyrotun.vent_calculations
 import pyrotun.yrmelding
@@ -227,6 +228,10 @@ def setup_crontabs(pers):
     async def polltibber():
         logger.info(" ** Polling tibber")
         await pyrotun.polltibber.main(pers)
+
+    @aiocron.crontab(EVERY_MINUTE)
+    async def restart_tibber_thing_if_stale():
+        await pyrotun.tibberwatchdog.kick_tibber_if_stale(pers)
 
     # @aiocron.crontab(EVERY_MIDNIGHT)
     # async def calc_power_savings_yesterday():
