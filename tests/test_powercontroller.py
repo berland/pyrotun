@@ -380,3 +380,11 @@ safeguard = 50
 )
 def test_currentlimit_from_hourmaxes(hourmaxes, expected):
     assert powercontroller.currentlimit_from_hourmaxes(hourmaxes) == expected
+
+
+@pytest.mark.asyncio
+async def test_monthly_hourmaxes_empty_month_start():
+    pers = AsyncMock()
+    pers.influxdb.get_series.return_value = pd.Series(dtype=float)
+    result = await powercontroller.monthly_hourmaxes(pers)
+    assert list(result.values) == [0.0]

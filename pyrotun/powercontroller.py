@@ -589,12 +589,13 @@ async def monthly_hourmaxes(
         CUMULATIVE_WH_ITEM, since=monthstart, upuntil=monthend
     )
 
+    if cumulative_hour_usage_thismonth.empty:
+        # Tidlig i ny måned, før første time er lagret (indeksen er da en RangeIndex)
+        return pd.Series([0.0])
     # Get local timezone again:
     cumulative_hour_usage_thismonth.index = (
         cumulative_hour_usage_thismonth.index.tz_convert(TZ)
     )
-    if cumulative_hour_usage_thismonth.empty:
-        return [0.0]
     hourly_usage: pd.Series = (
         cumulative_hour_usage_thismonth.resample("1h").mean().diff()
     )[CUMULATIVE_WH_ITEM]
