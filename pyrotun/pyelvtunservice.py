@@ -22,6 +22,7 @@ import pyrotun.connections.tibber
 import pyrotun.dataspike_remover
 import pyrotun.discord
 import pyrotun.elvatunheating
+import pyrotun.enyaqcharging
 import pyrotun.errorhandling
 import pyrotun.floors
 import pyrotun.houseshadow
@@ -103,6 +104,10 @@ def setup_crontabs(pers):
     async def polltibber():
         logger.info(" ** Polling tibber")
         await pyrotun.polltibber.main(pers)
+
+    @aiocron.crontab(EVERY_4_SECOND)
+    async def enyaq_charging():
+        await pyrotun.enyaqcharging.handle_command(pers)
 
     @aiocron.crontab(EVERY_MINUTE)
     async def restart_tibber_thing_if_stale():
