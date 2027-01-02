@@ -29,6 +29,7 @@ dependencies = [
     "lxml",
     "mashumaro",
     "metpy",
+    "myskoda>=2.9",  # 1.x feiler i innlogging (CSRFError), 2.x krever python >=3.13
     "networkx",
     "numpy",
     "paho-mqtt",
