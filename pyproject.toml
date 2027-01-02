@@ -39,7 +39,7 @@ dependencies = [
     "python-dotenv",
     "python-openhab",
     "python-socketio[asyncio_client]<5.0",  # homely server needs the old protocol
-    "pytibber",
+    "pytibber<0.33",  # 0.33 moved prices to the Data API, which rejects our token
     "pyyaml",
     "requests",
     "scikit-learn",
